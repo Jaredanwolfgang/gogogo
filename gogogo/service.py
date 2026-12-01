@@ -43,6 +43,9 @@ class GameService:
     def play(self, row, col):
         return self.require_session().play(row, col)
 
+    def legal_moves(self):
+        return self.require_session().legal_moves()
+
     def pass_turn(self):
         return self.require_session().pass_turn()
 

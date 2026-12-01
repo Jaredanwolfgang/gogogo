@@ -14,6 +14,7 @@ class CommandController:
         self.service.set_trace(self.trace)
         self.hints = True
         self.running = True
+        self.legal_points = None
         self.feedback = "欢迎。输入 new gomoku 15 或 new go 9 开始对局。"
 
     def execute(self, line):
@@ -27,7 +28,7 @@ class CommandController:
             name = name.lower()
             arities = {"new": 2, "play": 2, "save": 1, "load": 1, "hints": 1,
                        "restart": 0, "pass": 0, "undo": 0, "resign": 0,
-                       "show": 0, "help": 0, "quit": 0}
+                       "show": 0, "help": 0, "quit": 0, "legal": 0}
             if name not in arities:
                 raise GameError(f"未知指令：{name}。输入 help 查看帮助。")
             if len(args) != arities[name]:
@@ -38,7 +39,7 @@ class CommandController:
             elif name == "play":
                 row, col = (int(value) - 1 for value in args)
             self.trace("CLIENT", f"语法通过：{name}，参数 {args}")
-            if name in ("new", "play", "restart", "pass", "undo", "resign", "save", "load"):
+            if name in ("new", "play", "restart", "pass", "undo", "resign", "save", "load", "legal"):
                 self.trace("CALL", f"前端 → 后端：{name}")
             else:
                 self.trace("CLIENT", "界面指令：仅改变提示或客户端状态")
@@ -52,6 +53,16 @@ class CommandController:
                 message = self.service.pass_turn()
             elif name in ("restart", "undo", "resign"):
                 message = getattr(self.service, name)()
+            elif name == "legal":
+                self.legal_points = self.service.legal_moves()
+                snapshot = self.snapshot
+                lines = [f"{snapshot.state.turn.label}可落子 {len(self.legal_points)} 处（行、列均从 1 开始）。"]
+                for row in range(snapshot.state.board.size):
+                    columns = [str(col + 1) for r, col in self.legal_points if r == row]
+                    lines.append(f"第 {row + 1} 行：" + ("、".join(columns) + " 列" if columns else "无"))
+                if not self.legal_points and snapshot.rules.supports_pass:
+                    lines.append("没有合法落点，可以虚着或认负。")
+                message = "\n".join(lines)
             elif name == "hints":
                 if args[0] not in ("on", "off"):
                     raise GameError("用法：hints on 或 hints off。")
@@ -75,6 +86,8 @@ class CommandController:
             self.trace("RESULT", self.feedback, "error")
         finally:
             after = self.snapshot
+            if before != after:
+                self.legal_points = None
             if after is None:
                 summary = "尚无对局"
             else:
@@ -85,6 +98,15 @@ class CommandController:
             self.trace("STATE", ("状态未改变 · " if before == after else "更新棋局 · ") + summary)
             self.trace.end()
         return self.feedback
+
+    def refresh_legal_moves(self):
+        """提示开启时刷新失效的查询，同时保留玩家刚刚操作的反馈。"""
+        if self.legal_points is None:
+            feedback = self.feedback
+            self.execute("legal")
+            if self.legal_points is not None:
+                self.feedback = feedback
+        return self.legal_points
 
 
     @property

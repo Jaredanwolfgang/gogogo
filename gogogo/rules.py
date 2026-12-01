@@ -18,6 +18,18 @@ class RuleStrategy(ABC):
     def outcome(self, board, player, row, col, seen, passes, trace=ignore_trace):
         """返回终局结果，未结束则返回 None。"""
 
+    def legal_moves(self, board, player, seen):
+        """按行列枚举合法落点，复用真实落子校验；探测不提交局面或输出日志。"""
+        for index, value in enumerate(board.cells):
+            if value:
+                continue
+            row, col = divmod(index, board.size)
+            try:
+                self.place(board, player, row, col, seen)
+            except GameError:
+                continue
+            yield row, col
+
     @staticmethod
     def prepare(board, player, row, col, trace=ignore_trace):
         trace("RULES", f"校验坐标类型与范围，棋盘边长 {board.size}")
@@ -90,15 +102,7 @@ class GoRules(RuleStrategy):
         return result, len(captured)
 
     def has_legal_move(self, board, player, seen):
-        for index, value in enumerate(board.cells):
-            if value:
-                continue
-            try:
-                self.place(board, player, *divmod(index, board.size), seen)
-                return True
-            except GameError:
-                continue
-        return False
+        return next(self.legal_moves(board, player, seen), None) is not None
 
     def score(self, board):
         """面积计分：盘上棋子 + 仅与己方相邻的空域，白贴 7.5 点。"""

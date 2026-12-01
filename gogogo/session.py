@@ -58,6 +58,14 @@ class GameSession:
         self.trace("BACKEND", f"提交不可变棋局快照；终局={outcome is not None}")
         return f"{previous.turn.label} 落子 ({row + 1}, {col + 1})；提子 {captured}。"
 
+    def legal_moves(self):
+        self._check_active()
+        state = self.state
+        self.trace("RULES", f"为{state.turn.label}逐点复用落子校验；占点及规则禁止的位置均排除")
+        points = tuple(self.rules.legal_moves(state.board, state.turn, self.seen))
+        self.trace("RULES", f"检查完成：{len(points)} 个合法落点；查询未提交落子或改变历史")
+        return points
+
     def pass_turn(self):
         self._check_active()
         if not self.rules.supports_pass:

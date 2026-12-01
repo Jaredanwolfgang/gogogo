@@ -51,7 +51,7 @@ class HelpComponent(Component):
     def render(self, client):
         if not client.hints:
             return "提示已隐藏；help 显示操作说明。"
-        return ("new gomoku|go 大小(8-19) | restart | play 行 列 | pass（围棋）\n"
+        return ("new gomoku|go 大小(8-19) | restart | play 行 列 | pass（围棋） | legal（可落点）\n"
                 "undo（每局合计3次） | resign | save 文件 | load 文件\n"
                 "help | hints on|off | show | quit；带空格的路径请加双引号。\n"
                 "围棋：白贴7.5，禁自杀和全局同形；死子请先实际提净，再连续两次 pass。")
