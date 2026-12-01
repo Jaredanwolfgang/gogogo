@@ -46,11 +46,10 @@ class BackendLogWindow:
         footer = tk.Label(outer, text="只读监视 · 保留最近 1200 条事件 · 关闭此窗不影响对局",
                           bg=BG, fg=MUTED, font=("Helvetica", 10), anchor="w", wraplength=500)
         footer.pack(side="bottom", fill="x", pady=(8, 0))
-        def resize_labels(event):
-            if event.widget is self.window:
-                for label in (subtitle, self.summary, footer):
-                    label.configure(wraplength=max(180, event.width - 64), justify="left")
-        self.window.bind("<Configure>", resize_labels)
+        for label in (subtitle, self.summary, footer):
+            label.configure(justify="left")
+            label.bind("<Configure>", lambda event, widget=label:
+                       widget.configure(wraplength=max(180, event.width - 20)))
         body = tk.Frame(outer, bg=PANEL)
         body.pack(fill="both", expand=True)
         scrollbar = ttk.Scrollbar(body, orient="vertical")

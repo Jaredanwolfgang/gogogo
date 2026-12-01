@@ -71,7 +71,8 @@ class BoardLayout:
 
     @classmethod
     def fit(cls, size, width, height):
-        span = max(1, min(width, height) - 64)
+        # 边缘须容纳半径 24 的棋子和独立坐标，避免小棋盘大棋子遮住数字。
+        span = max(1, min(width, height) - 96)
         return cls(size, span / (size - 1), (width - span) / 2, (height - span) / 2)
 
     def point(self, row, col):

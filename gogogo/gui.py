@@ -64,7 +64,7 @@ class GuiClient:
                     background=p.bg, foreground=p.text, borderwidth=0, focuscolor=p.accent)
         s.map("Front.TButton", background=[("active", p.raised)], foreground=[("disabled", p.muted)])
         s.configure("Front.TMenubutton", font=("Helvetica", 10), padding=(7, 3),
-                    background=p.bg, foreground=p.text, borderwidth=0, arrowsize=8)
+                    background=p.bg, foreground=p.text, arrowcolor=p.text, borderwidth=0, arrowsize=8)
         s.map("Front.TMenubutton", background=[("active", p.raised)])
         s.configure("Front.Primary.TButton", font=("Helvetica", 10, "bold"), padding=(9, 4),
                     background=p.accent, foreground=p.on_accent, borderwidth=0)
@@ -326,13 +326,13 @@ class GuiClient:
         layout = self.geometry()
         left, top = layout.left, layout.top
         right, bottom = layout.point(layout.size - 1, layout.size - 1)
-        self.canvas.create_rectangle(left-30, top-30, right+30, bottom+30, fill=WOOD, outline="#c5ab7a")
+        self.canvas.create_rectangle(left-44, top-44, right+44, bottom+44, fill=WOOD, outline="#c5ab7a")
         for index in range(layout.size):
             x, y = layout.point(index, index)
             self.canvas.create_line(left, y, right, y, fill=GRID)
             self.canvas.create_line(x, top, x, bottom, fill=GRID)
-            self.canvas.create_text(x, top-17, text=index+1, fill="#725d3d", font=("Helvetica", 9))
-            self.canvas.create_text(left-17, y, text=index+1, fill="#725d3d", font=("Helvetica", 9))
+            self.canvas.create_text(x, top-34, text=index+1, fill="#725d3d", font=("Helvetica", 9))
+            self.canvas.create_text(left-34, y, text=index+1, fill="#725d3d", font=("Helvetica", 9))
         stars = {9: (2, 4, 6), 13: (3, 6, 9), 15: (3, 7, 11), 19: (3, 9, 15)}.get(layout.size, ())
         for row in stars:
             for col in stars:
@@ -377,7 +377,7 @@ class GuiClient:
         elif self.legal_visible and self.client.refresh_legal_moves() is None:
             self.legal_visible = False
         self.legal_button.configure(state="normal" if can_query else "disabled",
-                                    text=f"隐藏可落点 {len(self.client.legal_points)}" if self.legal_visible else "可落点")
+                                    text=f"收起 · {len(self.client.legal_points)} 点" if self.legal_visible else "可落点")
         self.kind.configure(state="disabled" if active else "readonly")
         self.size.configure(state="disabled" if active else "normal")
         self.new_button.configure(state="disabled" if active else "normal")
