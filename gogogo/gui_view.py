@@ -10,7 +10,7 @@ class GameOverview:
     title: str = "准备开始"
     phase: str = "未开始"
     headline: str = "开始一局好棋"
-    detail: str = "选择棋类与尺寸，点击「开始新局」。"
+    detail: str = "选择棋类与尺寸，点击「开始对局」。"
     actor: Optional[Stone] = None
     moves: int = 0
     undos: int = 3
@@ -71,7 +71,7 @@ class BoardLayout:
 
     @classmethod
     def fit(cls, size, width, height):
-        span = max(1, min(width, height) - 84)
+        span = max(1, min(width, height) - 64)
         return cls(size, span / (size - 1), (width - span) / 2, (height - span) / 2)
 
     def point(self, row, col):
