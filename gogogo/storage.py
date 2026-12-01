@@ -5,13 +5,15 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from .model import GameError
+from .tracing import ignore_trace
 
 
 class JsonGameRepository:
     max_bytes = 2 * 1024 * 1024
 
-    def __init__(self, factory):
+    def __init__(self, factory, trace=ignore_trace):
         self.factory = factory
+        self.trace = trace
 
     def save(self, session, filename):
         data = {"version": 1, "game": session.rules.key, "size": session.state.board.size,
@@ -27,6 +29,7 @@ class JsonGameRepository:
                 stream.flush()
                 os.fsync(stream.fileno())
             os.replace(temporary, path)
+            self.trace("STORAGE", "临时文件写入并同步完成，已原子替换目标文件")
         except (OSError, ValueError, RuntimeError) as error:
             raise GameError(f"保存失败：{error}") from error
         finally:
@@ -55,6 +58,7 @@ class JsonGameRepository:
                 raw = stream.read(self.max_bytes + 1)
             if len(raw) > self.max_bytes:
                 raise GameError("存档超过 2 MiB 大小限制。")
+            self.trace("STORAGE", f"已读入 {len(raw)} 字节，校验编码、JSON 和重复字段")
             data = json.loads(raw.decode("utf-8"), object_pairs_hook=self._object,
                               parse_constant=self._invalid_constant)
             return self.decode(data)
@@ -71,6 +75,7 @@ class JsonGameRepository:
         events = data["events"]
         if type(events) is not list or len(events) > session.event_limit:
             raise GameError("存档行棋记录不合法或过长。")
+        self.trace("STORAGE", f"版本与结构通过；在独立会话重放 {len(events)} 个动作")
         for event in events:
             if type(event) is not dict or type(event.get("action")) is not str:
                 raise GameError("存档中存在非法操作。")
@@ -85,4 +90,5 @@ class JsonGameRepository:
         canonical = lambda value: json.dumps(value, sort_keys=True, ensure_ascii=False, allow_nan=False)
         if canonical(data["position"]) != canonical(session.summary()):
             raise GameError("局面与历史重放结果不一致，存档可能已损坏。")
+        self.trace("STORAGE", "历史重放通过，最终盘面、轮次及悔棋额度完全一致")
         return session

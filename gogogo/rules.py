@@ -2,6 +2,7 @@
 from abc import ABC, abstractmethod
 
 from .model import Board, GameError, Outcome, Stone
+from .tracing import ignore_trace
 
 
 class RuleStrategy(ABC):
@@ -10,16 +11,18 @@ class RuleStrategy(ABC):
     supports_pass = False
 
     @abstractmethod
-    def place(self, board, player, row, col, seen):
+    def place(self, board, player, row, col, seen, trace=ignore_trace):
         """返回 (新棋盘, 提子数)，非法操作抛出 GameError。"""
 
     @abstractmethod
-    def outcome(self, board, player, row, col, seen, passes):
+    def outcome(self, board, player, row, col, seen, passes, trace=ignore_trace):
         """返回终局结果，未结束则返回 None。"""
 
     @staticmethod
-    def prepare(board, player, row, col):
+    def prepare(board, player, row, col, trace=ignore_trace):
+        trace("RULES", f"校验坐标类型与范围，棋盘边长 {board.size}")
         index = board.index(row, col)
+        trace("RULES", f"坐标合法：{row + 1} 行 {col + 1} 列；检查交叉点是否为空")
         if board.cells[index]:
             raise GameError("该位置已有棋子。")
         cells = list(board.cells)
@@ -30,11 +33,12 @@ class RuleStrategy(ABC):
 class GomokuRules(RuleStrategy):
     key, title = "gomoku", "五子棋"
 
-    def place(self, board, player, row, col, seen):
-        _, cells = self.prepare(board, player, row, col)
+    def place(self, board, player, row, col, seen, trace=ignore_trace):
+        _, cells = self.prepare(board, player, row, col, trace=trace)
         return Board(board.size, tuple(cells)), 0
 
-    def outcome(self, board, player, row, col, seen, passes):
+    def outcome(self, board, player, row, col, seen, passes, trace=ignore_trace):
+        counts = []
         # 自由五子棋：四个方向，五子或长连均获胜，无禁手。
         for dr, dc in ((1, 0), (0, 1), (1, 1), (1, -1)):
             count = 1
@@ -44,8 +48,11 @@ class GomokuRules(RuleStrategy):
                        and board.cells[r * board.size + c] == player):
                     count += 1
                     r, c = r + sign * dr, c + sign * dc
+            counts.append(count)
             if count >= 5:
+                trace("RULES", f"方向 ({dr},{dc}) 连续 {count} 子，满足连五胜利条件")
                 return Outcome(player, "连成五子")
+        trace("RULES", f"四方向连续子数 {counts}，尚未连五；检查棋盘是否已满")
         if 0 not in board.cells:
             return Outcome(None, "棋盘已满，平局")
         return None
@@ -57,22 +64,27 @@ class GoRules(RuleStrategy):
     def __init__(self, komi=7.5):
         self.komi = komi
 
-    def place(self, board, player, row, col, seen):
-        index, cells = self.prepare(board, player, row, col)
+    def place(self, board, player, row, col, seen, trace=ignore_trace):
+        index, cells = self.prepare(board, player, row, col, trace=trace)
         tentative = Board(board.size, tuple(cells))
         captured, examined = set(), set()
         # 先同时找出邻接的无气敌方棋块，再统一移除，最后判断自杀。
         for neighbor in board.neighbors(index):
             if cells[neighbor] == player.opponent and neighbor not in examined:
                 group, liberties = tentative.group(neighbor)
+                trace("RULES", f"相邻敌方棋块：{len(group)} 子，{len(liberties)} 口气")
                 examined.update(group)
                 if not liberties:
                     captured.update(group)
         for point in captured:
             cells[point] = 0
+        trace("RULES", f"统一移除无气敌子：{len(captured)} 子")
         result = Board(board.size, tuple(cells))
-        if not result.group(index)[1]:
+        liberties = result.group(index)[1]
+        trace("RULES", f"提子后己方棋块剩余 {len(liberties)} 口气；检查自杀")
+        if not liberties:
             raise GameError("禁止自杀：落子后己方棋块无气。")
+        trace("RULES", f"比较 {len(seen)} 个有效历史盘面，检查全局同形")
         if result.cells in seen:
             raise GameError("禁止全局同形：该落子将重复历史局面（劫）。")
         return result, len(captured)
@@ -111,7 +123,8 @@ class GoRules(RuleStrategy):
         scores[1] += self.komi
         return tuple(scores)
 
-    def outcome(self, board, player, row, col, seen, passes):
+    def outcome(self, board, player, row, col, seen, passes, trace=ignore_trace):
+        trace("RULES", f"围棋终局检查：连续虚着 {passes}/2；必要时检查双方合法落点")
         reason = None
         if passes >= 2:
             reason = "双方连续虚着，面积计分"
@@ -120,8 +133,10 @@ class GoRules(RuleStrategy):
             reason = "双方均无合法落点，面积计分"
         if reason:
             black, white = self.score(board)
+            trace("RULES", f"{reason}：黑 {black:g}，白 {white:g}（含贴白 {self.komi:g}）")
             winner = None if black == white else Stone.BLACK if black > white else Stone.WHITE
             return Outcome(winner, reason, (black, white))
+        trace("RULES", "未满足终局条件，继续对局")
         return None
 
 
@@ -141,6 +156,6 @@ class GameFactory:
         except (KeyError, TypeError) as error:
             raise GameError("未知游戏类型，请使用 gomoku 或 go。") from error
 
-    def create(self, key, size):
+    def create(self, key, size, trace=ignore_trace):
         from .session import GameSession
-        return GameSession(self.rules(key), size)
+        return GameSession(self.rules(key), size, trace=trace)

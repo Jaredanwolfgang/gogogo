@@ -4,16 +4,21 @@ import shlex
 from .model import GameError
 from .service import GameService
 from .snapshot import session_snapshot
+from .tracing import TraceRecorder
 
 
 class CommandController:
-    def __init__(self, service=None):
+    def __init__(self, service=None, trace=None):
         self.service = service if service is not None else GameService()
+        self.trace = trace if trace is not None else TraceRecorder()
+        self.service.set_trace(self.trace)
         self.hints = True
         self.running = True
         self.feedback = "欢迎。输入 new gomoku 15 或 new go 9 开始对局。"
 
     def execute(self, line):
+        before = self.snapshot
+        self.trace.begin(line)
         try:
             tokens = shlex.split(line)
             if not tokens:
@@ -27,6 +32,11 @@ class CommandController:
                 raise GameError(f"未知指令：{name}。输入 help 查看帮助。")
             if len(args) != arities[name]:
                 raise GameError(f"{name} 需要 {arities[name]} 个参数。")
+            self.trace("CLIENT", f"语法通过：{name}，参数 {args}")
+            if name in ("new", "play", "restart", "pass", "undo", "resign", "save", "load"):
+                self.trace("CALL", f"前端 → 后端：{name}")
+            else:
+                self.trace("CLIENT", "界面指令：仅改变提示或客户端状态")
             if name == "new":
                 message = self.service.new(args[0].lower(), int(args[1]))
             elif name == "play":
@@ -51,10 +61,24 @@ class CommandController:
                 self.running = False
                 message = "已退出。"
             self.feedback = message
+            self.trace("RESULT", message, "success")
         except GameError as error:
             self.feedback = f"错误：{error}"
+            self.trace("RESULT", str(error), "error")
         except ValueError:
             self.feedback = "错误：数字参数必须是整数，路径引号必须成对。"
+            self.trace("RESULT", self.feedback, "error")
+        finally:
+            after = self.snapshot
+            if after is None:
+                summary = "尚无对局"
+            else:
+                state = after.state
+                phase = "已结束" if state.outcome else f"轮到{state.turn.label}"
+                summary = (f"{after.rules.title} {state.board.size}×{state.board.size}；"
+                           f"第 {after.move_count} 手；{phase}；剩余悔棋 {after.undo_remaining}/3")
+            self.trace("STATE", ("状态未改变 · " if before == after else "更新棋局 · ") + summary)
+            self.trace.end()
         return self.feedback
 
 
@@ -62,3 +86,10 @@ class CommandController:
     def snapshot(self):
         """返回只读快照；展示层不持有可修改的后端会话。"""
         return session_snapshot(self.service.session)
+
+    def notice(self, message):
+        """本地取消等操作只记录客户端事件，不伪造后端调用。"""
+        self.feedback = message
+        self.trace.begin("本地提示")
+        self.trace("CLIENT", message)
+        self.trace.end()
