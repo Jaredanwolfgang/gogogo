@@ -4,10 +4,54 @@ import unittest
 from pathlib import Path
 
 from gogogo.controller import CommandController
-from gogogo.tracing import TraceRecorder
+from gogogo.tracing import TraceRecorder, backend_events
 
 
 class TracingTests(unittest.TestCase):
+    def test_backend_view_excludes_local_actions_and_parse_errors(self):
+        controller = CommandController()
+        controller.execute('new go 8')
+        before = backend_events(controller.trace.events)
+        self.assertTrue(any(e.layer == 'RESULT' for e in before))
+        self.assertTrue(any(e.layer == 'STATE' for e in before))
+        self.assertFalse(any(e.layer in ('CLIENT', 'CALL') for e in before))
+        for command in ('help', 'hints off', 'show', 'play invalid 1', 'play 1', 'load "broken'):
+            controller.execute(command)
+            self.assertEqual(backend_events(controller.trace.events), before)
+        controller.notice('已取消新对局，当前棋局保持不变。')
+        self.assertEqual(backend_events(controller.trace.events), before)
+
+    def test_backend_error_filter_and_export_keep_actual_rejection_and_state(self):
+        controller = CommandController()
+        for command in ('new go 8', 'play 1 1', 'play 1 1'):
+            controller.execute(command)
+        before = controller.snapshot
+        failed_request = controller.trace.events[-1].request
+        controller.execute('help')
+        controller.execute('play 2 2')
+        failed = backend_events(controller.trace.events, errors_only=True)
+        self.assertTrue(failed)
+        self.assertEqual({e.request for e in failed}, {failed_request})
+        self.assertTrue(any(e.layer == 'RESULT' and e.level == 'error' for e in failed))
+        self.assertEqual(failed[-1].layer, 'STATE')
+        exported = controller.trace.text(failed)
+        self.assertIn('该位置已有棋子', exported)
+        self.assertIn('状态未改变', exported)
+        self.assertNotIn('CLIENT', exported)
+        self.assertNotIn('CALL', exported)
+        self.assertNotIn('操作说明', exported)
+        self.assertEqual(before.move_count, 1)
+
+    def test_backend_view_retains_results_when_request_start_is_evicted(self):
+        controller = CommandController(trace=TraceRecorder(2))
+        controller.execute('new go 8')
+        events = backend_events(controller.trace.events)
+        self.assertEqual([e.layer for e in events], ['RESULT', 'STATE'])
+        before = controller.snapshot
+        controller.trace.clear()
+        self.assertEqual(backend_events(controller.trace.events), ())
+        self.assertEqual(controller.snapshot, before)
+
     def test_capture_and_rejection_trace_actual_steps_without_mutation(self):
         controller = CommandController()
         for command in ('new go 8', 'play 1 2', 'play 1 1', 'play 8 8', 'play 7 7', 'play 2 1'):

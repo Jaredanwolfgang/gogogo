@@ -8,6 +8,15 @@ def ignore_trace(layer, message, level="info"):
     """无日志需求时使用的空接收器，规则探测和存档重放默认静默。"""
 
 
+def backend_events(events, errors_only=False):
+    """面板和导出共用的只读投影；前端输入、解析、提示均不显示。"""
+    visible = tuple(e for e in events if e.layer in {"BACKEND", "RULES", "STORAGE", "RESULT", "STATE"})
+    if errors_only:
+        failed = {e.request for e in visible if e.level == "error"}
+        visible = tuple(e for e in visible if e.request in failed)
+    return visible
+
+
 @dataclass(frozen=True)
 class TraceEvent:
     sequence: int
@@ -50,6 +59,6 @@ class TraceRecorder:
         self._events.clear()
         self.revision += 1
 
-    def text(self):
+    def text(self, events=None):
         return "\n".join(f"{e.time}  #{e.request:04d}  {e.layer:<8} {e.level.upper():<5} {e.message}"
-                         for e in self.events) + "\n"
+                         for e in (self.events if events is None else events)) + "\n"

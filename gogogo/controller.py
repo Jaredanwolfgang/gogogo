@@ -20,6 +20,7 @@ class CommandController:
     def execute(self, line):
         before = self.snapshot
         self.trace.begin(line)
+        backend_called = False
         try:
             tokens = shlex.split(line)
             if not tokens:
@@ -41,6 +42,7 @@ class CommandController:
             self.trace("CLIENT", f"语法通过：{name}，参数 {args}")
             if name in ("new", "play", "restart", "pass", "undo", "resign", "save", "load", "legal"):
                 self.trace("CALL", f"前端 → 后端：{name}")
+                backend_called = True
             else:
                 self.trace("CLIENT", "界面指令：仅改变提示或客户端状态")
             if name == "new":
@@ -77,13 +79,13 @@ class CommandController:
                 self.running = False
                 message = "已退出。"
             self.feedback = message
-            self.trace("RESULT", message, "success")
+            self.trace("RESULT" if backend_called else "CLIENT", message, "success")
         except GameError as error:
             self.feedback = f"错误：{error}"
-            self.trace("RESULT", str(error), "error")
+            self.trace("RESULT" if backend_called else "CLIENT", str(error), "error")
         except ValueError:
             self.feedback = "错误：数字参数必须是整数，路径引号必须成对。"
-            self.trace("RESULT", self.feedback, "error")
+            self.trace("RESULT" if backend_called else "CLIENT", self.feedback, "error")
         finally:
             after = self.snapshot
             if before != after:
@@ -95,7 +97,8 @@ class CommandController:
                 phase = "已结束" if state.outcome else f"轮到{state.turn.label}"
                 summary = (f"{after.rules.title} {state.board.size}×{state.board.size}；"
                            f"第 {after.move_count} 手；{phase}；剩余悔棋 {after.undo_remaining}/3")
-            self.trace("STATE", ("状态未改变 · " if before == after else "更新棋局 · ") + summary)
+            if backend_called:
+                self.trace("STATE", ("状态未改变 · " if before == after else "更新棋局 · ") + summary)
             self.trace.end()
         return self.feedback
 
