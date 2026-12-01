@@ -21,6 +21,8 @@ test_full_board_draw (test_games.GomokuTests) ... ok
 test_overline_wins (test_games.GomokuTests) ... ok
 test_factory_reuses_strategies_but_not_sessions (test_games.SessionTests) ... ok
 test_invalid_move_is_atomic (test_games.SessionTests) ... ok
+test_invalid_new_preserves_active_session_and_history (test_games.SessionTests) ... ok
+test_new_replaces_an_active_game_with_fresh_state (test_games.SessionTests) ... ok
 test_resign_undo_restart_and_new (test_games.SessionTests) ... ok
 test_undo_capture_restores_everything (test_games.SessionTests) ... ok
 test_undo_empty_and_limit (test_games.SessionTests) ... ok
@@ -29,6 +31,8 @@ test_ended_roundtrip (test_games.StorageTests) ... ok
 test_file_errors_and_atomic_save (test_games.StorageTests) ... ok
 test_oversize_and_invalid_utf8 (test_games.StorageTests) ... ok
 test_roundtrip_restores_history_and_undo_quota (test_games.StorageTests) ... ok
+test_cancel_replacement_preserves_game_and_does_not_call_backend (test_gui_actions.NewGameConfirmationTests) ... ok
+test_confirm_replacement_starts_another_game_without_resigning (test_gui_actions.NewGameConfirmationTests) ... ok
 test_turn_error_undo_and_result_theme_follow_backend (test_gui_theme.TurnThemeTests) ... ok
 test_wide_and_tall_windows_center_board_and_keep_clicks_aligned (test_gui_view.BoardLayoutTests) ... ok
 test_capture_undo_and_readback_keep_last_move_consistent (test_gui_view.OverviewTests) ... ok
@@ -49,6 +53,6 @@ test_recorders_are_isolated_bounded_and_clear_preserves_identifiers (test_tracin
 test_windows_fit_side_by_side_on_common_recording_screens (test_window_layout.PairedWindowTests) ... ok
 
 ----------------------------------------------------------------------
-Ran 49 tests in 0.296s
+Ran 53 tests in 0.386s
 
 OK
