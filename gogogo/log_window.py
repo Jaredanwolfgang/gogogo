@@ -19,24 +19,24 @@ class BackendLogWindow:
         self.follow = tk.BooleanVar(value=True)
         self.errors_only = tk.BooleanVar(value=False)
         style = ttk.Style(root)
-        style.configure("Log.TButton", font=("Helvetica", 11), padding=(10, 7),
+        style.configure("Log.TButton", font=("Helvetica", 10), padding=(7, 3),
                         background=PANEL, foreground=INK, borderwidth=0)
         style.map("Log.TButton", background=[("active", "#294357")])
-        outer = tk.Frame(self.window, bg=BG, padx=20, pady=20)
+        outer = tk.Frame(self.window, bg=BG, padx=14, pady=12)
         outer.pack(fill="both", expand=True)
         header = tk.Frame(outer, bg=BG)
         header.pack(fill="x", pady=(0, 8))
-        tk.Label(header, text="后端判定台", font=("Helvetica", 22, "bold"),
+        tk.Label(header, text="后端判定台", font=("Helvetica", 14, "bold"),
                  bg=BG, fg=INK).pack(side="left")
-        ttk.Button(header, text="并排排列", style="Log.TButton", command=on_arrange).pack(side="right")
+        ttk.Button(header, text="并排排列", width=7, style="Log.TButton", command=on_arrange).pack(side="right")
         subtitle = tk.Label(outer, text="前端请求 → 规则校验 → 后端响应 → 棋局状态", bg=BG,
-                            fg=MUTED, font=("Helvetica", 11), anchor="w", justify="left")
-        subtitle.pack(fill="x", pady=(0, 16))
+                            fg=MUTED, font=("Helvetica", 10), anchor="w", justify="left")
+        subtitle.pack(fill="x", pady=(0, 8))
         self.summary = tk.Label(outer, text="等待第一条指令", bg=PANEL, fg="#9bd9b1",
-                                font=("Helvetica", 12, "bold"), anchor="w", padx=12, pady=12)
-        self.summary.pack(fill="x", pady=(0, 12))
+                                font=("Helvetica", 10), anchor="w", padx=8, pady=6)
+        self.summary.pack(fill="x", pady=(0, 8))
         controls = tk.Frame(outer, bg=BG)
-        controls.pack(fill="x", pady=(0, 12))
+        controls.pack(fill="x", pady=(0, 8))
         for label, variable in (("自动跟随", self.follow), ("仅异常请求", self.errors_only)):
             tk.Checkbutton(controls, text=label, variable=variable, command=self.redraw,
                            bg=BG, fg=MUTED, activebackground=BG, activeforeground=INK,
@@ -45,7 +45,7 @@ class BackendLogWindow:
         ttk.Button(controls, text="清空", width=4, style="Log.TButton", command=self.clear).pack(side="right", padx=6)
         footer = tk.Label(outer, text="只读监视 · 保留最近 1200 条事件 · 关闭此窗不影响对局",
                           bg=BG, fg=MUTED, font=("Helvetica", 10), anchor="w", wraplength=500)
-        footer.pack(side="bottom", fill="x", pady=(12, 0))
+        footer.pack(side="bottom", fill="x", pady=(8, 0))
         def resize_labels(event):
             if event.widget is self.window:
                 for label in (subtitle, self.summary, footer):
@@ -58,11 +58,11 @@ class BackendLogWindow:
         self.text = tk.Text(body, bg=BG, fg=INK, insertbackground=INK, selectbackground="#3b5870",
                             relief="flat", borderwidth=0, highlightthickness=1,
                             highlightbackground="#263b4b", wrap="word", padx=14, pady=10,
-                            font=("Menlo", 11), spacing3=7, yscrollcommand=scrollbar.set,
+                            font=("Menlo", 10), spacing3=5, yscrollcommand=scrollbar.set,
                             state="disabled", width=1)
         self.text.pack(fill="both", expand=True)
         scrollbar.configure(command=self.text.yview)
-        self.text.tag_configure("request", foreground="#8dc7ff", font=("Menlo", 12, "bold"), spacing1=16, spacing3=8)
+        self.text.tag_configure("request", foreground="#8dc7ff", font=("Menlo", 10, "bold"), spacing1=12, spacing3=6)
         self.text.tag_configure("muted", foreground=MUTED)
         self.text.tag_configure("rule", foreground="#cbb6eb")
         self.text.tag_configure("success", foreground="#9bd9b1")
