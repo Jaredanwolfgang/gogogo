@@ -21,6 +21,7 @@ class GuiClient:
         self.client = controller if controller is not None else CommandController()
         self.snapshot = self.client.snapshot
         self.overview = game_overview(self.snapshot)
+        self.legal_visible = False
         self.palette, self.painted = NEUTRAL, []
         self.style = ttk.Style(root)
         self.style.theme_use("clam")
@@ -35,6 +36,7 @@ class GuiClient:
         root.bind("<Control-Shift-L>", lambda event: self.log_window.show())
         root.bind("<Control-Shift-P>", lambda event: self.arrange_windows())
         root.bind("<Control-Shift-C>", lambda event: self.toggle_commands())
+        root.bind("<Control-Shift-A>", lambda event: self.toggle_legal())
         root.bind("<Configure>", self.resize_text)
         root.after(100, self.canvas.focus_set)
 
@@ -162,6 +164,8 @@ class GuiClient:
                                 command=lambda c=command: self.dispatch(c))
             button.pack(side="left", padx=(0, 5))
             self.buttons[command] = button
+        self.legal_button = ttk.Button(actions, text="可落点", width=10, style="Front.TButton", command=self.toggle_legal)
+        self.legal_button.pack(side="left", padx=(3, 0))
         self.help_toggle = ttk.Button(actions, text="规则提示", width=7, style="Front.TButton", command=self.toggle_hints)
         self.help_toggle.pack(side="right")
         self.label(actions, "圆点标记最后一手", size=9, tone="muted").pack(side="right", padx=8)
@@ -194,10 +198,25 @@ class GuiClient:
         available = max(180, self.root.winfo_width() - 32)
         text = self.feedback_message.replace("\n", " ")
         if self.feedback_font.measure(text) > available:
-            while text and self.feedback_font.measure(text + "…") > available:
-                text = text[:-1]
-            text += "…"
+            lower, upper = 0, len(text)
+            while lower < upper:
+                middle = (lower + upper + 1) // 2
+                if self.feedback_font.measure(text[:middle] + "…") <= available:
+                    lower = middle
+                else:
+                    upper = middle - 1
+            text = text[:lower] + "…"
         self.feedback.configure(text=text)
+
+    def toggle_legal(self):
+        if not self.is_active() or not self.snapshot.rules.supports_pass:
+            return
+        if self.legal_visible:
+            self.legal_visible = False
+            self.client.notice("已隐藏可落点标记；再次点击「可落点」可查看。")
+            self.refresh()
+        else:
+            self.dispatch("legal")
 
 
     def arrange_windows(self):
@@ -232,6 +251,8 @@ class GuiClient:
                 self.refresh()
                 return
         self.client.execute(command)
+        if name == "legal" and self.client.legal_points is not None:
+            self.legal_visible = True
         if not self.client.running:
             self.root.destroy()
             return
@@ -292,6 +313,8 @@ class GuiClient:
         row, col = point
         if self.snapshot.state.board.cells[row * layout.size + col]:
             return
+        if self.legal_visible and point not in (self.client.legal_points or ()):
+            return
         x, y = layout.point(row, col)
         r = min(24, layout.step * 0.4)
         self.canvas.create_oval(x-r, y-r, x+r, y+r, outline="#496144", width=2, dash=(3, 3), tags="hover")
@@ -317,6 +340,12 @@ class GuiClient:
                 self.canvas.create_oval(x-2, y-2, x+2, y+2, fill="#866d46", outline="")
         if self.snapshot is None:
             return
+        if self.legal_visible and self.client.legal_points is not None:
+            marker = max(2, min(3.5, layout.step * 0.11))
+            for row, col in self.client.legal_points:
+                x, y = layout.point(row, col)
+                self.canvas.create_oval(x-marker, y-marker, x+marker, y+marker,
+                                        fill=WOOD, outline="#477156", width=1.4)
         radius = min(24, layout.step * 0.43)
         for index, value in enumerate(self.snapshot.state.board.cells):
             if not value:
@@ -342,6 +371,13 @@ class GuiClient:
             self.kind.set(snapshot.rules.title)
             self.size.set(str(snapshot.state.board.size))
         active = self.is_active()
+        can_query = active and snapshot.rules.supports_pass
+        if not can_query:
+            self.legal_visible = False
+        elif self.legal_visible and self.client.refresh_legal_moves() is None:
+            self.legal_visible = False
+        self.legal_button.configure(state="normal" if can_query else "disabled",
+                                    text=f"隐藏可落点 {len(self.client.legal_points)}" if self.legal_visible else "可落点")
         self.kind.configure(state="disabled" if active else "readonly")
         self.size.configure(state="disabled" if active else "normal")
         self.new_button.configure(state="disabled" if active else "normal")
@@ -371,15 +407,17 @@ class GuiClient:
         message = self.client.feedback
         if message.startswith("欢迎"):
             message = "选好棋类与尺寸，点击「开始对局」。"
+        if self.legal_visible and message.startswith(("黑方 X可落子", "白方 O可落子")):
+            message = f"空心绿点：{snapshot.state.turn.label}可落子 {len(self.client.legal_points)} 处。完整行列清单见右侧日志。"
         error = message.startswith("错误：")
         self.feedback_message = message
         self.feedback.configure(fg=self.palette.error if error else self.palette.text)
         self.fit_feedback()
         self.help_toggle.configure(text="收起提示" if self.client.hints else "规则提示")
         if snapshot and snapshot.rules.supports_pass:
-            hint = "点击交叉点落子；先提净死子，再双方虚着计分。白贴 7.5。"
+            hint = "「可落点」显示当前方合法位置；先提净死子再双方虚着。白贴 7.5。"
         else:
-            hint = "黑白交替落子；横、竖、斜线连成五子获胜。"
+            hint = "黑棋先走，双方交替落子；自由五子棋，五子或长连获胜。"
         self.hint.configure(text=hint)
         if self.client.hints:
             self.hint.pack(side="bottom", fill="x", pady=(3, 0))
