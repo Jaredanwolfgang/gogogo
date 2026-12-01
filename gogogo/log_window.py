@@ -29,8 +29,9 @@ class BackendLogWindow:
         tk.Label(header, text="后端判定台", font=("Helvetica", 22, "bold"),
                  bg=BG, fg=INK).pack(side="left")
         ttk.Button(header, text="并排排列", style="Log.TButton", command=on_arrange).pack(side="right")
-        tk.Label(outer, text="前端请求 → 规则校验 → 后端响应 → 棋局状态", bg=BG,
-                 fg=MUTED, font=("Helvetica", 11), anchor="w").pack(fill="x", pady=(0, 16))
+        subtitle = tk.Label(outer, text="前端请求 → 规则校验 → 后端响应 → 棋局状态", bg=BG,
+                            fg=MUTED, font=("Helvetica", 11), anchor="w", justify="left")
+        subtitle.pack(fill="x", pady=(0, 16))
         self.summary = tk.Label(outer, text="等待第一条指令", bg=PANEL, fg="#9bd9b1",
                                 font=("Helvetica", 12, "bold"), anchor="w", padx=12, pady=12)
         self.summary.pack(fill="x", pady=(0, 12))
@@ -40,11 +41,16 @@ class BackendLogWindow:
             tk.Checkbutton(controls, text=label, variable=variable, command=self.redraw,
                            bg=BG, fg=MUTED, activebackground=BG, activeforeground=INK,
                            selectcolor=PANEL, highlightthickness=0, font=("Helvetica", 10)).pack(side="left")
-        ttk.Button(controls, text="导出", style="Log.TButton", command=self.export).pack(side="right")
-        ttk.Button(controls, text="清空", style="Log.TButton", command=self.clear).pack(side="right", padx=6)
+        ttk.Button(controls, text="导出", width=4, style="Log.TButton", command=self.export).pack(side="right")
+        ttk.Button(controls, text="清空", width=4, style="Log.TButton", command=self.clear).pack(side="right", padx=6)
         footer = tk.Label(outer, text="只读监视 · 保留最近 1200 条事件 · 关闭此窗不影响对局",
                           bg=BG, fg=MUTED, font=("Helvetica", 10), anchor="w", wraplength=500)
         footer.pack(side="bottom", fill="x", pady=(12, 0))
+        def resize_labels(event):
+            if event.widget is self.window:
+                for label in (subtitle, self.summary, footer):
+                    label.configure(wraplength=max(180, event.width - 64), justify="left")
+        self.window.bind("<Configure>", resize_labels)
         body = tk.Frame(outer, bg=PANEL)
         body.pack(fill="both", expand=True)
         scrollbar = ttk.Scrollbar(body, orient="vertical")

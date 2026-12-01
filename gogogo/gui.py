@@ -98,8 +98,8 @@ class GuiClient:
         self.label(setup, "路", size=10, tone="muted").pack(side="left", padx=(0, 10))
         self.new_button = ttk.Button(setup, text="开始新局", style="Front.Primary.TButton", command=self.new)
         self.new_button.pack(side="left")
-        ttk.Button(setup, text="读取", style="Front.TButton", command=self.load).pack(side="right")
-        self.save_button = ttk.Button(setup, text="保存", style="Front.TButton", command=self.save)
+        ttk.Button(setup, text="读取", width=4, style="Front.TButton", command=self.load).pack(side="right")
+        self.save_button = ttk.Button(setup, text="保存", width=4, style="Front.TButton", command=self.save)
         self.save_button.pack(side="right", padx=5)
 
         banner = self.frame(outer, "surface", padx=14, pady=12, highlightthickness=1)
