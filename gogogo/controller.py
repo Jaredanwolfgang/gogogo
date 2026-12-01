@@ -32,15 +32,20 @@ class CommandController:
                 raise GameError(f"未知指令：{name}。输入 help 查看帮助。")
             if len(args) != arities[name]:
                 raise GameError(f"{name} 需要 {arities[name]} 个参数。")
+            # 参数转换也属于前端解析；只有转换成功才记录后端调用。
+            if name == "new":
+                size = int(args[1])
+            elif name == "play":
+                row, col = (int(value) - 1 for value in args)
             self.trace("CLIENT", f"语法通过：{name}，参数 {args}")
             if name in ("new", "play", "restart", "pass", "undo", "resign", "save", "load"):
                 self.trace("CALL", f"前端 → 后端：{name}")
             else:
                 self.trace("CLIENT", "界面指令：仅改变提示或客户端状态")
             if name == "new":
-                message = self.service.new(args[0].lower(), int(args[1]))
+                message = self.service.new(args[0].lower(), size)
             elif name == "play":
-                message = self.service.play(int(args[0]) - 1, int(args[1]) - 1)
+                message = self.service.play(row, col)
             elif name in ("save", "load"):
                 message = getattr(self.service, name)(args[0])
             elif name == "pass":

@@ -28,8 +28,10 @@ class TracingTests(unittest.TestCase):
 
     def test_parse_error_and_local_cancel_do_not_claim_backend_call(self):
         controller = CommandController()
-        controller.execute('not-a-command')
-        self.assertFalse(any(e.layer in ('CALL', 'BACKEND') for e in controller.trace.events))
+        for command in ('not-a-command', 'play invalid 1', 'new go invalid', 'play 1', 'load "broken'):
+            controller.execute(command)
+            self.assertTrue(controller.feedback.startswith('错误：'))
+            self.assertFalse(any(e.layer in ('CALL', 'BACKEND') for e in controller.trace.events))
         controller.trace.clear()
         controller.notice('认负已取消。')
         self.assertTrue(all(e.layer == 'CLIENT' for e in controller.trace.events))
