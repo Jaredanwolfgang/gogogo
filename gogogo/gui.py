@@ -1,4 +1,4 @@
-"""对弈窗口仅负责输入与只读快照展示，判定过程由独立日志窗口呈现。"""
+"""同一窗口内展示棋盘与后端日志；界面只发送命令和读取快照。"""
 import shlex
 import tkinter as tk
 from tkinter import filedialog, font as tkfont, messagebox, ttk
@@ -6,9 +6,9 @@ from tkinter import filedialog, font as tkfont, messagebox, ttk
 from .controller import CommandController
 from .gui_theme import NEUTRAL, palette_for
 from .gui_view import BoardLayout, game_overview
-from .log_window import BackendLogWindow
+from .log_panel import BackendLogPanel
 from .model import Stone
-from .window_layout import paired_windows
+from .window_layout import workspace_window, split_position
 
 
 KINDS = {"五子棋": "gomoku", "围棋": "go"}
@@ -26,15 +26,24 @@ class GuiClient:
         self.style = ttk.Style(root)
         self.style.theme_use("clam")
         root.title("GOGOGO · 五子棋与围棋")
-        root.minsize(500, 500)
+        root.minsize(900, 560)
         self.paint(root, bg="bg")
         root._surface = "bg"
+        self.panes = tk.PanedWindow(root, orient="horizontal", sashwidth=7,
+                                    sashrelief="flat", borderwidth=0, showhandle=False,
+                                    opaqueresize=True, bg="#273b3a")
+        self.panes.pack(fill="both", expand=True)
+        self.game_panel = self.frame(self.panes)
+        self.panes.add(self.game_panel, minsize=520, stretch="always")
         self.build()
-        self.log_window = BackendLogWindow(root, self.client.trace, self.arrange_windows)
-        self.arrange_windows()
+        self.log_panel = BackendLogPanel(self.panes, self.client.trace)
+        self.panes.add(self.log_panel, minsize=340, stretch="never")
+        rect = workspace_window(root.winfo_screenwidth(), root.winfo_screenheight())
+        root.geometry(rect.geometry)
+        root.after_idle(self.reset_layout)
         self.refresh(sync_setup=True)
-        root.bind("<Control-Shift-L>", lambda event: self.log_window.show())
-        root.bind("<Control-Shift-P>", lambda event: self.arrange_windows())
+        root.bind("<Control-Shift-L>", lambda event: self.log_panel.focus_log())
+        root.bind("<Control-Shift-P>", lambda event: self.reset_layout())
         root.bind("<Control-Shift-C>", lambda event: self.toggle_commands())
         root.bind("<Control-Shift-A>", lambda event: self.toggle_legal())
         root.bind("<Configure>", self.resize_text)
@@ -83,7 +92,7 @@ class GuiClient:
         self.root.option_add('*TCombobox*Listbox.foreground', p.text)
 
     def build(self):
-        outer = self.frame(self.root, padx=14, pady=10)
+        outer = self.frame(self.game_panel, padx=14, pady=10)
         outer.pack(fill="both", expand=True)
         header = self.frame(outer)
         header.pack(fill="x", pady=(0, 7))
@@ -93,8 +102,8 @@ class GuiClient:
         self.more_button = ttk.Menubutton(header, text="更多", width=4, style="Front.TMenubutton")
         self.more_button.pack(side="right")
         menu = tk.Menu(self.more_button, tearoff=False)
-        menu.add_command(label="后端日志", command=lambda: self.log_window.show(), accelerator="Ctrl+Shift+L")
-        menu.add_command(label="并排排列", command=self.arrange_windows, accelerator="Ctrl+Shift+P")
+        menu.add_command(label="聚焦后端日志", command=lambda: self.log_panel.focus_log(), accelerator="Ctrl+Shift+L")
+        menu.add_command(label="恢复左右布局", command=self.reset_layout, accelerator="Ctrl+Shift+P")
         menu.add_separator()
         menu.add_command(label="命令输入（演示 / 调试）", command=self.toggle_commands, accelerator="Ctrl+Shift+C")
         menu.add_command(label="显示 / 隐藏规则提示", command=self.toggle_hints)
@@ -195,7 +204,7 @@ class GuiClient:
             self.entry.focus_set()
 
     def fit_feedback(self):
-        available = max(180, self.root.winfo_width() - 32)
+        available = max(180, self.game_panel.winfo_width() - 32)
         text = self.feedback_message.replace("\n", " ")
         if self.feedback_font.measure(text) > available:
             lower, upper = 0, len(text)
@@ -219,18 +228,11 @@ class GuiClient:
             self.dispatch("legal")
 
 
-    def arrange_windows(self):
-        game, log = paired_windows(self.root.winfo_screenwidth(), self.root.winfo_screenheight())
-        self.root.minsize(min(500, game.width), min(500, game.height))
-        self.root.geometry(game.geometry)
-        self.log_window.window.minsize(min(360, log.width), min(500, log.height))
-        self.log_window.window.geometry(log.geometry)
-        self.log_window.window.deiconify()
-        self.log_window.window.lift()
-        self.root.lift()
+    def reset_layout(self):
+        self.panes.sash_place(0, split_position(self.panes.winfo_width()), 0)
 
     def resize_text(self, event):
-        if event.widget is self.root:
+        if event.widget is self.game_panel:
             self.fit_feedback()
             self.hint.configure(wraplength=max(200, event.width - 32))
             self.detail.configure(wraplength=max(200, event.width - 32))
