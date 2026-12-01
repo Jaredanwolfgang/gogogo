@@ -204,8 +204,6 @@ class SessionTests(unittest.TestCase):
         with self.assertRaises(GameError):
             service.restart()
         service.new("go", 8)
-        with self.assertRaises(GameError):
-            service.new("gomoku", 9)
         service.resign()
         self.assertEqual(service.session.state.outcome.winner, Stone.WHITE)
         service.undo()
@@ -217,6 +215,35 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(service.session.state.board.size, 19)
         with self.assertRaises(GameError):
             service.pass_turn()
+
+    def test_new_replaces_an_active_game_with_fresh_state(self):
+        service = GameService()
+        service.new("go", 8)
+        service.play(0, 0)
+        service.undo()
+        service.play(1, 1)
+        old = service.session
+        before = old.summary()
+        service.new("gomoku", 9)
+        self.assertIsNot(service.session, old)
+        self.assertEqual(old.summary(), before)
+        self.assertEqual(service.session.rules.key, "gomoku")
+        self.assertEqual(service.session.state.board, Board.empty(9))
+        self.assertEqual(service.session.state.turn, Stone.BLACK)
+        self.assertEqual(service.session.undo_remaining, 3)
+        self.assertEqual(service.session.events, ())
+        self.assertEqual(service.session.move_count, 0)
+
+    def test_invalid_new_preserves_active_session_and_history(self):
+        service = GameService()
+        service.new("go", 8)
+        service.play(2, 3)
+        old, before = service.session, service.session.summary()
+        for kind, size in (("unknown", 9), ("go", 7), ("gomoku", 20)):
+            with self.subTest(kind=kind, size=size), self.assertRaises(GameError):
+                service.new(kind, size)
+            self.assertIs(service.session, old)
+            self.assertEqual(service.session.summary(), before)
 
     def test_factory_reuses_strategies_but_not_sessions(self):
         factory = GameFactory()

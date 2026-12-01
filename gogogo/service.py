@@ -26,12 +26,11 @@ class GameService:
         return self.session
 
     def new(self, game, size):
-        self.trace("BACKEND", f"创建请求：类型 {game}，边长 {size}；检查生命周期与参数")
-        if self.session is not None and self.session.state.outcome is None:
-            raise GameError("对局正在进行，请用 restart 重新开始，或认负后开始其他游戏。")
+        self.trace("BACKEND", f"创建请求：类型 {game}，边长 {size}；先验证参数并创建新会话")
+        # 允许随时开新局；创建成功后才替换，参数错误不能丢掉旧对局。
         session = self.factory.create(game, size, trace=self.trace)
         self.session = session
-        self.trace("BACKEND", "创建独立会话，复用规则策略；初始化空棋盘与黑方先行")
+        self.trace("BACKEND", "新会话替换当前对局；初始化空棋盘、黑方先行及完整悔棋额度")
         return f"已开始{session.rules.title}，棋盘 {size}×{size}，黑方先行。"
 
     def restart(self):

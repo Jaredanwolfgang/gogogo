@@ -183,7 +183,7 @@ class GuiClient:
     def toggle_setup(self):
         if self.setup.winfo_manager():
             self.setup.pack_forget()
-        elif not self.is_active():
+        else:
             self.setup.pack(before=self.status, fill="x", pady=(0, 6))
 
     def toggle_commands(self):
@@ -244,6 +244,11 @@ class GuiClient:
         except ValueError:
             tokens = []
         name = tokens[0].lower() if tokens else ""
+        if name == "new" and len(tokens) == 3 and self.is_active() and self.snapshot.move_count > 0:
+            if not messagebox.askyesno("开始新对局", "新对局会替换当前棋盘和历史，未保存的进度将丢失。继续吗？", parent=self.root):
+                self.client.notice("已取消新对局，当前棋局保持不变。")
+                self.refresh()
+                return
         if len(tokens) == 1 and name in ("restart", "resign") and self.snapshot is not None:
             prompt = "重新开始会清空当前棋盘和历史。继续吗？" if name == "restart" else "确认当前行棋方认负？"
             if not messagebox.askyesno("确认操作", prompt, parent=self.root):
@@ -378,13 +383,13 @@ class GuiClient:
             self.legal_visible = False
         self.legal_button.configure(state="normal" if can_query else "disabled",
                                     text=f"收起 · {len(self.client.legal_points)} 点" if self.legal_visible else "可落点")
-        self.kind.configure(state="disabled" if active else "readonly")
-        self.size.configure(state="disabled" if active else "normal")
-        self.new_button.configure(state="disabled" if active else "normal")
-        self.start_button.configure(state="disabled" if active else "normal")
-        if active:
+        self.kind.configure(state="readonly")
+        self.size.configure(state="normal")
+        self.new_button.configure(state="normal")
+        self.start_button.configure(state="normal")
+        if active and sync_setup:
             self.setup.pack_forget()
-        elif snapshot is None or sync_setup:
+        elif not active and (snapshot is None or sync_setup):
             self.setup.pack(before=self.status, fill="x", pady=(0, 6))
         self.save_button.configure(state="normal" if snapshot else "disabled")
         enabled = {"undo": snapshot is not None and view.moves > 0 and view.undos > 0,

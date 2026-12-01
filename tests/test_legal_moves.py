@@ -66,7 +66,7 @@ class LegalMoveTests(unittest.TestCase):
     def test_queries_update_after_undo_pass_restart_and_load(self):
         controller = CommandController()
         controller.execute('new go 8')
-        for line in ('play 1 1', 'undo', 'pass', 'restart'):
+        for line in ('play 1 1', 'undo', 'pass', 'restart', 'new gomoku 9', 'new go 8'):
             controller.execute('legal')
             controller.execute(line)
             self.assertIsNone(controller.legal_points)
