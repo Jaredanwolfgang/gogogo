@@ -1,223 +1,184 @@
-"""Tkinter 桌面客户端：棋盘、对局信息与操作反馈分区展示。"""
+"""对弈窗口仅负责输入与只读快照展示，判定过程由独立日志窗口呈现。"""
 import shlex
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-from .cli import ConsoleClient
+from .controller import CommandController
+from .gui_theme import NEUTRAL, palette_for
 from .gui_view import BoardLayout, game_overview
+from .log_window import BackendLogWindow
 from .model import Stone
+from .window_layout import paired_windows
 
 
-BG, CARD, INK = "#f3f2ed", "#ffffff", "#243e35"
-MUTED, GREEN, LINE = "#68776e", "#315f4d", "#e0e5de"
-WOOD, GRID = "#e8c995", "#a18456"
 KINDS = {"五子棋": "gomoku", "围棋": "go"}
+WOOD, GRID = "#e7cb99", "#9c8056"
 
 
 class GuiClient:
-    def __init__(self, root):
-        self.root, self.client = root, ConsoleClient()
-        self._displayed_session = None
-        self.overview = game_overview(None)
+    def __init__(self, root, controller=None):
+        self.root = root
+        self.client = controller if controller is not None else CommandController()
+        self.snapshot = self.client.snapshot
+        self.overview = game_overview(self.snapshot)
+        self.palette, self.painted = NEUTRAL, []
+        self.style = ttk.Style(root)
+        self.style.theme_use("clam")
         root.title("GOGOGO · 五子棋与围棋")
-        root.geometry("1120x800")
-        root.minsize(980, 740)
-        root.configure(bg=BG)
-        self.configure_styles()
-        # 先声明组件及命令映射，再创建布局和绑定事件。
-        self.toolbar_design = (("悔棋", "undo"), ("重新开始", "restart"),
-                               ("虚着", "pass"), ("认负", "resign"))
+        root.minsize(500, 500)
+        self.paint(root, bg="bg")
+        root._surface = "bg"
+        self.toolbar_design = (("悔棋", "undo"), ("重新开始", "restart"), ("虚着", "pass"), ("认负", "resign"))
         self.build()
-        self.refresh()
+        self.log_window = BackendLogWindow(root, self.client.trace, self.arrange_windows)
+        self.arrange_windows()
+        self.refresh(sync_setup=True)
+        root.bind("<Control-Shift-L>", lambda event: self.log_window.show())
+        root.bind("<Control-Shift-P>", lambda event: self.arrange_windows())
+        root.bind("<Configure>", self.resize_text)
+        root.after(100, self.entry.focus_set)
 
-    def configure_styles(self):
-        style = ttk.Style(self.root)
-        style.theme_use("clam")
-        style.configure(".", font=("Helvetica", 12), foreground=INK, background=BG)
-        style.configure("TFrame", background=BG)
-        style.configure("TButton", padding=(14, 9), background=CARD, borderwidth=0,
-                        lightcolor=CARD, darkcolor=CARD, focusthickness=1, focuscolor=GREEN)
-        style.map("TButton", background=[("active", "#e8eee7")], foreground=[("disabled", "#a8b0aa")])
-        style.configure("Primary.TButton", background=GREEN, foreground="white")
-        style.map("Primary.TButton", background=[("disabled", "#dfe5de"), ("active", "#234b3c")],
-                  foreground=[("disabled", "#8a978d"), ("!disabled", "white")])
-        style.configure("Quiet.TButton", background=BG, foreground=MUTED, padding=(10, 8))
-        style.configure("Link.TButton", background=CARD, foreground=GREEN, padding=(4, 0))
-        style.configure("TEntry", padding=8, fieldbackground=CARD, bordercolor=LINE,
-                        lightcolor=LINE, darkcolor=LINE)
-        style.configure("TCombobox", padding=7, fieldbackground=CARD, background=CARD,
-                        bordercolor=LINE, arrowsize=13)
-        style.map("TCombobox", fieldbackground=[("readonly", CARD)])
-        style.configure("TSpinbox", padding=7, fieldbackground=CARD, background=CARD,
-                        bordercolor=LINE, arrowsize=12)
-        style.configure("Slim.Vertical.TScrollbar", width=9, arrowsize=9,
-                        background="#c8d2c7", troughcolor=BG, borderwidth=0)
-        style.layout("Slim.Vertical.TScrollbar", [
-            ("Vertical.Scrollbar.trough", {"sticky": "ns", "children": [
-                ("Vertical.Scrollbar.thumb", {"expand": "1", "sticky": "nswe"})]})])
+    def paint(self, widget, **roles):
+        self.painted.append((widget, roles))
+        widget.configure(**{option: getattr(self.palette, role) for option, role in roles.items()})
+        return widget
 
-    @staticmethod
-    def label(parent, text="", size=12, color=INK, bold=False, **kwargs):
-        return tk.Label(parent, text=text, bg=parent.cget("bg"), fg=color,
-                        font=("Helvetica", size, "bold" if bold else "normal"),
-                        anchor="w", justify="left", **kwargs)
+    def frame(self, parent, role="bg", **kwargs):
+        frame = tk.Frame(parent, **kwargs)
+        frame._surface = role
+        return self.paint(frame, bg=role)
 
-    def card(self, parent, color=CARD):
-        frame = tk.Frame(parent, bg=color, highlightbackground=LINE, highlightthickness=1)
-        inner = tk.Frame(frame, bg=color, padx=18, pady=15)
-        inner.pack(fill="both", expand=True)
-        return frame, inner
+    def label(self, parent, text="", size=12, tone="text", bold=False, **kwargs):
+        label = tk.Label(parent, text=text, anchor="w", justify="left",
+                         font=("Helvetica", size, "bold" if bold else "normal"), **kwargs)
+        return self.paint(label, bg=parent._surface, fg=tone)
+
+    def apply_palette(self, palette):
+        self.palette = palette
+        for widget, roles in self.painted:
+            widget.configure(**{option: getattr(palette, role) for option, role in roles.items()})
+        p, s = palette, self.style
+        s.configure("Front.TButton", font=("Helvetica", 11), padding=(10, 7),
+                    background=p.surface, foreground=p.text, borderwidth=0, focuscolor=p.accent)
+        s.map("Front.TButton", background=[("active", p.raised)], foreground=[("disabled", p.muted)])
+        s.configure("Front.Primary.TButton", font=("Helvetica", 11, "bold"), padding=(12, 7),
+                    background=p.accent, foreground=p.on_accent, borderwidth=0)
+        s.map("Front.Primary.TButton", background=[("disabled", p.raised), ("active", p.accent)],
+              foreground=[("disabled", p.muted), ("!disabled", p.on_accent)])
+        s.configure("Front.TEntry", font=("Helvetica", 12), padding=7, fieldbackground=p.surface,
+                    foreground=p.text, insertcolor=p.text, bordercolor=p.border,
+                    lightcolor=p.border, darkcolor=p.border)
+        for name in ("Front.TCombobox", "Front.TSpinbox"):
+            s.configure(name, font=("Helvetica", 11), padding=6, fieldbackground=p.surface,
+                        background=p.raised, foreground=p.text, arrowcolor=p.text, bordercolor=p.border,
+                        lightcolor=p.border, darkcolor=p.border, arrowsize=12)
+            s.map(name, fieldbackground=[("disabled", p.raised), ("readonly", p.surface)],
+                  foreground=[("disabled", p.muted), ("readonly", p.text)])
+        self.root.option_add('*TCombobox*Listbox.background', p.surface)
+        self.root.option_add('*TCombobox*Listbox.foreground', p.text)
 
     def build(self):
-        outer = tk.Frame(self.root, bg=BG, padx=26, pady=20)
+        outer = self.frame(self.root, padx=18, pady=16)
         outer.pack(fill="both", expand=True)
-        header = tk.Frame(outer, bg=BG)
-        header.pack(fill="x", pady=(0, 18))
-        self.label(header, "GOGOGO", size=26, bold=True).pack(side="left")
-        self.label(header, "一盘棋，一次专注。", color=MUTED).pack(side="left", padx=18, pady=(6, 0))
-        self.label(header, "五子棋 / 围棋   ·   本地双人", size=11, color=MUTED).pack(side="right")
+        header = self.frame(outer)
+        header.pack(fill="x", pady=(0, 13))
+        self.label(header, "GOGOGO", size=22, bold=True).pack(side="left")
+        ttk.Button(header, text="后端日志 ↗", style="Front.TButton",
+                   command=lambda: self.log_window.show()).pack(side="right")
+        ttk.Button(header, text="并排排列", style="Front.TButton", command=self.arrange_windows).pack(side="right", padx=6)
 
-        setup = tk.Frame(outer, bg=BG)
-        setup.pack(fill="x", pady=(0, 16))
-        self.label(setup, "棋类", size=11, color=MUTED).pack(side="left", padx=(0, 8))
-        self.kind = ttk.Combobox(setup, values=tuple(KINDS), width=8, state="readonly")
+        setup = self.frame(outer)
+        setup.pack(fill="x", pady=(0, 12))
+        self.kind = ttk.Combobox(setup, values=tuple(KINDS), width=6, state="readonly", style="Front.TCombobox")
         self.kind.set("五子棋")
         self.kind.pack(side="left")
-        self.label(setup, "棋盘", size=11, color=MUTED).pack(side="left", padx=(18, 8))
-        self.size = ttk.Spinbox(setup, from_=8, to=19, width=4)
+        self.size = ttk.Spinbox(setup, from_=8, to=19, width=3, style="Front.TSpinbox")
         self.size.set("15")
-        self.size.pack(side="left")
-        self.label(setup, "路", size=11, color=MUTED).pack(side="left", padx=(6, 18))
-        self.new_button = ttk.Button(setup, text="开始新局", style="Primary.TButton", command=self.new)
+        self.size.pack(side="left", padx=(8, 4))
+        self.label(setup, "路", size=10, tone="muted").pack(side="left", padx=(0, 10))
+        self.new_button = ttk.Button(setup, text="开始新局", style="Front.Primary.TButton", command=self.new)
         self.new_button.pack(side="left")
-        ttk.Button(setup, text="读取存档", style="Quiet.TButton", command=self.load).pack(side="right")
-        self.save_button = ttk.Button(setup, text="保存对局", style="Quiet.TButton", command=self.save)
-        self.save_button.pack(side="right", padx=6)
+        ttk.Button(setup, text="读取", style="Front.TButton", command=self.load).pack(side="right")
+        self.save_button = ttk.Button(setup, text="保存", style="Front.TButton", command=self.save)
+        self.save_button.pack(side="right", padx=5)
 
-        # 先为底部输入区分配空间，避免窗口缩小时被棋盘挤出。
-        bottom = tk.Frame(outer, bg=BG)
-        bottom.pack(side="bottom", fill="x", pady=(14, 0))
-        self.label(bottom, "快捷指令", size=11, color=MUTED).pack(side="left", padx=(0, 12))
-        self.entry = ttk.Entry(bottom)
+        banner = self.frame(outer, "surface", padx=14, pady=12, highlightthickness=1)
+        self.paint(banner, highlightbackground="border")
+        banner.pack(fill="x", pady=(0, 12))
+        self.turn_icon = tk.Canvas(banner, width=32, height=42, highlightthickness=0)
+        self.paint(self.turn_icon, bg="surface")
+        self.turn_icon.pack(side="left", padx=(0, 10))
+        turn = self.frame(banner, "surface")
+        turn.pack(side="left", fill="x", expand=True)
+        self.headline = self.label(turn, size=23, bold=True)
+        self.headline.pack(anchor="w")
+        self.detail = self.label(turn, size=10, tone="muted", wraplength=320)
+        self.detail.pack(anchor="w", pady=(3, 0))
+        self.metrics = self.label(banner, size=11, tone="muted")
+        self.metrics.configure(justify="right", anchor="e")
+        self.metrics.pack(side="right", padx=(10, 0))
+
+        # 固定保留操作提示与命令输入区，剩余空间交给棋盘。
+        command = self.frame(outer)
+        command.pack(side="bottom", fill="x", pady=(10, 0))
+        self.label(command, "指令", size=10, tone="muted").pack(side="left", padx=(0, 8))
+        self.entry = ttk.Entry(command, style="Front.TEntry")
         self.entry.pack(side="left", fill="x", expand=True)
         self.entry.bind("<Return>", lambda event: self.submit())
-        ttk.Button(bottom, text="执行 ↵", command=self.submit).pack(side="left", padx=(10, 0))
+        ttk.Button(command, text="执行 ↵", style="Front.TButton", command=self.submit).pack(side="left", padx=(8, 0))
+        tips = self.frame(outer)
+        tips.pack(side="bottom", fill="x", pady=(8, 0))
+        self.hint = self.label(tips, size=10, tone="muted", wraplength=600)
+        self.hint.pack(side="left", fill="x", expand=True)
+        self.help_toggle = ttk.Button(tips, text="收起提示", style="Front.TButton", command=self.toggle_hints)
+        self.help_toggle.pack(side="right", padx=(8, 0))
+        feedback_box = self.frame(outer, "raised", padx=12, pady=10)
+        feedback_box.pack(side="bottom", fill="x", pady=(10, 0))
+        self.feedback_title = self.label(feedback_box, "操作提示", size=10, tone="accent", bold=True)
+        self.feedback_title.pack(anchor="w")
+        self.feedback = self.label(feedback_box, size=12, wraplength=650)
+        self.feedback.pack(fill="x", pady=(4, 0))
 
-        content = tk.Frame(outer, bg=BG)
-        content.pack(fill="both", expand=True)
-        content.grid_columnconfigure(0, weight=1)
-        content.grid_columnconfigure(1, minsize=320)
-        content.grid_rowconfigure(0, weight=1)
-        board_area = tk.Frame(content, bg=CARD, highlightbackground=LINE, highlightthickness=1)
-        board_area.grid(row=0, column=0, sticky="nsew", padx=(0, 18))
-        board_header = tk.Frame(board_area, bg=CARD, padx=18, pady=13)
+        board = self.frame(outer, "surface", highlightthickness=1)
+        self.paint(board, highlightbackground="border")
+        board.pack(fill="both", expand=True)
+        board_header = self.frame(board, "surface", padx=13, pady=10)
         board_header.pack(fill="x")
-        self.board_title = self.label(board_header, "棋盘", bold=True)
+        self.board_title = self.label(board_header, size=11, bold=True)
         self.board_title.pack(side="left")
-        self.label(board_header, "圆点标记最后落子", size=10, color=MUTED).pack(side="right")
-        actions = tk.Frame(board_area, bg=CARD, padx=12, pady=10)
+        self.label(board_header, "圆点标记最后一手", size=10, tone="muted").pack(side="right")
+        actions = self.frame(board, "surface", padx=6, pady=7)
         actions.pack(side="bottom", fill="x")
         self.buttons = {}
-        for index, (title, command) in enumerate(self.toolbar_design):
-            actions.grid_columnconfigure(index, weight=1)
-            button = ttk.Button(actions, text=title, command=lambda c=command: self.dispatch(c))
-            button.grid(row=0, column=index, sticky="ew", padx=3)
-            self.buttons[command] = button
-        self.canvas = tk.Canvas(board_area, bg=CARD, highlightthickness=0, width=560, height=540)
+        for column, (title, cmd) in enumerate(self.toolbar_design):
+            actions.grid_columnconfigure(column, weight=1)
+            button = ttk.Button(actions, text=title, style="Front.TButton", command=lambda c=cmd: self.dispatch(c))
+            button.grid(row=0, column=column, sticky="ew", padx=3)
+            self.buttons[cmd] = button
+        self.canvas = tk.Canvas(board, width=460, height=420, highlightthickness=0)
+        self.paint(self.canvas, bg="surface")
         self.canvas.pack(fill="both", expand=True)
-        self.canvas.bind("<Button-1>", self.click)
         self.canvas.bind("<Configure>", lambda event: self.draw())
+        self.canvas.bind("<Button-1>", self.click)
         self.canvas.bind("<Motion>", self.hover)
         self.canvas.bind("<Leave>", lambda event: self.canvas.delete("hover"))
+        self.apply_palette(self.palette)
 
-        sidebar = tk.Frame(content, bg=BG, width=320)
-        sidebar.grid(row=0, column=1, sticky="nsew")
-        sidebar.grid_propagate(False)
-        sidebar.pack_propagate(False)
-        self.sidebar_canvas = tk.Canvas(sidebar, bg=BG, width=320, highlightthickness=0)
-        self.sidebar_scroll = ttk.Scrollbar(sidebar, orient="vertical", style="Slim.Vertical.TScrollbar",
-                                            command=self.sidebar_canvas.yview)
-        self.sidebar_canvas.configure(yscrollcommand=self.sidebar_scroll.set)
-        self.sidebar_canvas.pack(side="left", fill="both", expand=True)
-        self.sidebar_body = tk.Frame(self.sidebar_canvas, bg=BG)
-        self.sidebar_window = self.sidebar_canvas.create_window(0, 0, window=self.sidebar_body, anchor="nw", width=320)
-        self.sidebar_canvas.bind("<Configure>", self.resize_sidebar)
-        self.sidebar_body.bind("<Configure>", self.sync_sidebar_scroll)
-        sidebar = self.sidebar_body
-        sidebar.grid_columnconfigure(0, weight=1)
-        status_card, status = self.card(sidebar)
-        status_card.grid(row=0, column=0, sticky="ew")
-        title = tk.Frame(status, bg=CARD)
-        title.pack(fill="x", pady=(0, 14))
-        self.label(title, "当前棋局", size=11, color=MUTED).pack(side="left")
-        self.phase = self.label(title, size=10, color=GREEN, padx=7, pady=2)
-        self.phase.configure(bg="#edf3ed")
-        self.phase.pack(side="right")
-        turn = tk.Frame(status, bg=CARD)
-        turn.pack(fill="x")
-        self.turn_icon = tk.Canvas(turn, width=29, height=29, bg=CARD, highlightthickness=0)
-        self.turn_icon.pack(side="left", padx=(0, 9))
-        self.headline = self.label(turn, size=21, bold=True)
-        self.headline.pack(side="left")
-        self.detail = self.label(status, size=11, color=MUTED, wraplength=278)
-        self.detail.pack(fill="x", pady=(10, 15))
-        metrics = tk.Frame(status, bg=CARD)
-        metrics.pack(fill="x")
-        self.metric_values = []
-        for column, text in enumerate(("已行手数", "剩余悔棋")):
-            metrics.grid_columnconfigure(column, weight=1)
-            cell = tk.Frame(metrics, bg="#f5f7f3", padx=12, pady=9)
-            cell.grid(row=0, column=column, sticky="ew", padx=(0, 8) if column == 0 else 0)
-            value = self.label(cell, size=20, bold=True)
-            value.pack(anchor="w")
-            self.metric_values.append(value)
-            self.label(cell, text, size=10, color=MUTED).pack(anchor="w", pady=(3, 0))
-        self.captures = self.label(status, size=11, color=MUTED, wraplength=278)
-        self.score = self.label(status, size=12, color=GREEN, bold=True, wraplength=278)
+    def arrange_windows(self):
+        game, log = paired_windows(self.root.winfo_screenwidth(), self.root.winfo_screenheight())
+        self.root.minsize(min(500, game.width), min(500, game.height))
+        self.root.geometry(game.geometry)
+        self.log_window.window.minsize(min(360, log.width), min(500, log.height))
+        self.log_window.window.geometry(log.geometry)
+        self.log_window.window.deiconify()
+        self.log_window.window.lift()
+        self.root.lift()
 
-        feedback_card, feedback = self.card(sidebar, "#edf3ed")
-        feedback_card.grid(row=1, column=0, sticky="ew", pady=12)
-        self.feedback_title = self.label(feedback, "最近操作", size=10, color=GREEN, bold=True)
-        self.feedback_title.pack(anchor="w", pady=(0, 7))
-        self.feedback = self.label(feedback, size=12, color=GREEN, wraplength=278)
-        self.feedback.pack(fill="x")
-
-        help_card, help_body = self.card(sidebar)
-        help_card.grid(row=2, column=0, sticky="ew")
-        help_header = tk.Frame(help_body, bg=CARD)
-        help_header.pack(fill="x")
-        self.label(help_header, "操作提示", size=11, bold=True).pack(side="left")
-        self.help_toggle = ttk.Button(help_header, text="收起", style="Link.TButton", command=self.toggle_hints)
-        self.help_toggle.pack(side="right")
-        self.help = self.label(help_body, size=11, color=MUTED, wraplength=278)
-        self.help.pack(fill="x", pady=(12, 0))
-        pending = [self.sidebar_canvas, sidebar]
-        while pending:
-            widget = pending.pop()
-            widget.bind("<MouseWheel>", self.scroll_sidebar)
-            widget.bind("<Button-4>", lambda event: self.sidebar_canvas.yview_scroll(-1, "units"))
-            widget.bind("<Button-5>", lambda event: self.sidebar_canvas.yview_scroll(1, "units"))
-            pending.extend(widget.winfo_children())
-
-    def resize_sidebar(self, event):
-        self.sidebar_canvas.itemconfigure(self.sidebar_window, width=event.width)
-        for widget in (self.detail, self.captures, self.score, self.feedback, self.help):
-            widget.configure(wraplength=max(100, event.width - 42))
-        self.sync_sidebar_scroll()
-
-    def sync_sidebar_scroll(self, event=None):
-        self.sidebar_canvas.configure(scrollregion=self.sidebar_canvas.bbox("all"))
-        if self.sidebar_body.winfo_reqheight() > self.sidebar_canvas.winfo_height() + 2:
-            self.sidebar_scroll.pack(side="right", fill="y")
-        else:
-            self.sidebar_scroll.pack_forget()
-            self.sidebar_canvas.yview_moveto(0)
-
-    def scroll_sidebar(self, event):
-        if self.sidebar_scroll.winfo_ismapped():
-            units = -int(event.delta / 120) if abs(event.delta) >= 120 else -int(event.delta)
-            self.sidebar_canvas.yview_scroll(units, "units")
-        return "break"
+    def resize_text(self, event):
+        if event.widget is self.root:
+            self.feedback.configure(wraplength=max(240, event.width - 70))
+            self.hint.configure(wraplength=max(200, event.width - 150))
+            self.detail.configure(wraplength=max(180, event.width - 260))
 
     def new(self):
         self.dispatch(f"new {KINDS[self.kind.get()]} {self.size.get()}")
@@ -227,18 +188,18 @@ class GuiClient:
             tokens = shlex.split(command)
         except ValueError:
             tokens = []
-        if (len(tokens) == 1 and tokens[0].lower() in ("restart", "resign")
-                and self.client.service.session is not None):
-            prompt = "重新开始会清空当前棋盘和历史。继续吗？" if tokens[0].lower() == "restart" else "确认当前行棋方认负？"
+        name = tokens[0].lower() if tokens else ""
+        if len(tokens) == 1 and name in ("restart", "resign") and self.snapshot is not None:
+            prompt = "重新开始会清空当前棋盘和历史。继续吗？" if name == "restart" else "确认当前行棋方认负？"
             if not messagebox.askyesno("确认操作", prompt, parent=self.root):
-                self.client.feedback = "操作已取消。"
+                self.client.notice("操作已取消。")
                 self.refresh()
                 return
         self.client.execute(command)
         if not self.client.running:
             self.root.destroy()
             return
-        self.refresh()
+        self.refresh(sync_setup=name in ("new", "load", "restart") and not self.client.feedback.startswith("错误"))
 
     def submit(self):
         command = self.entry.get()
@@ -249,12 +210,11 @@ class GuiClient:
         self.dispatch("hints off" if self.client.hints else "help")
 
     def save(self):
-        path = filedialog.asksaveasfilename(parent=self.root, defaultextension=".json",
-                                          filetypes=[("JSON 存档", "*.json")])
+        path = filedialog.asksaveasfilename(parent=self.root, defaultextension=".json", filetypes=[("JSON 存档", "*.json")])
         if path:
             self.dispatch("save " + shlex.quote(path))
         else:
-            self.client.feedback = "保存已取消。"
+            self.client.notice("保存已取消。")
             self.refresh()
 
     def load(self):
@@ -262,30 +222,28 @@ class GuiClient:
         if path:
             self.dispatch("load " + shlex.quote(path))
         else:
-            self.client.feedback = "读取已取消。"
+            self.client.notice("读取已取消。")
             self.refresh()
 
-    def geometry(self):
-        session = self.client.service.session
-        size = session.state.board.size if session else 15
-        return BoardLayout.fit(size, self.canvas.winfo_width(), self.canvas.winfo_height())
-
     def is_active(self):
-        session = self.client.service.session
-        return session is not None and session.state.outcome is None
+        return self.snapshot is not None and self.snapshot.state.outcome is None
+
+    def geometry(self):
+        size = self.snapshot.state.board.size if self.snapshot else 15
+        return BoardLayout.fit(size, self.canvas.winfo_width(), self.canvas.winfo_height())
 
     def click(self, event):
         if not self.is_active():
-            self.client.feedback = "请选择棋类与尺寸，开始新局。" if self.client.service.session is None else "对局已结束，可开始新局或悔棋。"
+            self.client.notice("请选择棋类和尺寸，开始新局。" if self.snapshot is None else "对局已结束，可以开始新局或悔棋。")
             self.refresh()
             return
         point = self.geometry().hit(event.x, event.y)
-        if point is not None:
+        if point is None:
+            self.client.notice("请点击棋盘交叉点。")
+            self.refresh()
+        else:
             row, col = point
             self.dispatch(f"play {row + 1} {col + 1}")
-        else:
-            self.client.feedback = "请点击棋盘交叉点。"
-            self.refresh()
 
     def hover(self, event):
         self.canvas.delete("hover")
@@ -296,97 +254,94 @@ class GuiClient:
         if point is None:
             return
         row, col = point
-        board = self.client.service.session.state.board
-        if board.cells[row * board.size + col]:
+        if self.snapshot.state.board.cells[row * layout.size + col]:
             return
         x, y = layout.point(row, col)
-        radius = min(24, layout.step * 0.4)
-        self.canvas.create_oval(x-radius, y-radius, x+radius, y+radius,
-                                outline=GREEN, width=2, dash=(3, 3), tags="hover")
+        r = min(24, layout.step * 0.4)
+        self.canvas.create_oval(x-r, y-r, x+r, y+r, outline="#496144", width=2, dash=(3, 3), tags="hover")
 
     def draw(self):
         self.canvas.delete("all")
+        if self.canvas.winfo_width() < 100 or self.canvas.winfo_height() < 100:
+            return
         layout = self.geometry()
         left, top = layout.left, layout.top
         right, bottom = layout.point(layout.size - 1, layout.size - 1)
-        self.canvas.create_rectangle(left-32, top-32, right+32, bottom+32,
-                                     fill=WOOD, outline="#ddbd85")
+        self.canvas.create_rectangle(left-30, top-30, right+30, bottom+30, fill=WOOD, outline="#c5ab7a")
         for index in range(layout.size):
             x, y = layout.point(index, index)
             self.canvas.create_line(left, y, right, y, fill=GRID)
             self.canvas.create_line(x, top, x, bottom, fill=GRID)
-            self.canvas.create_text(x, top-18, text=index+1, fill="#806b4c", font=("Helvetica", 10))
-            self.canvas.create_text(left-18, y, text=index+1, fill="#806b4c", font=("Helvetica", 10))
+            self.canvas.create_text(x, top-17, text=index+1, fill="#725d3d", font=("Helvetica", 9))
+            self.canvas.create_text(left-17, y, text=index+1, fill="#725d3d", font=("Helvetica", 9))
         stars = {9: (2, 4, 6), 13: (3, 6, 9), 15: (3, 7, 11), 19: (3, 9, 15)}.get(layout.size, ())
         for row in stars:
             for col in stars:
                 x, y = layout.point(row, col)
-                self.canvas.create_oval(x-2.3, y-2.3, x+2.3, y+2.3, fill="#8c7049", outline="")
-        session = self.client.service.session
-        if session is None:
+                self.canvas.create_oval(x-2, y-2, x+2, y+2, fill="#866d46", outline="")
+        if self.snapshot is None:
             return
         radius = min(24, layout.step * 0.43)
-        for index, value in enumerate(session.state.board.cells):
+        for index, value in enumerate(self.snapshot.state.board.cells):
             if not value:
                 continue
             row, col = divmod(index, layout.size)
             x, y = layout.point(row, col)
-            self.canvas.create_oval(x-radius+1, y-radius+2, x+radius+1, y+radius+2,
-                                    fill="#bc9d6b", outline="")
+            self.canvas.create_oval(x-radius+1, y-radius+2, x+radius+1, y+radius+2, fill="#bba073", outline="")
             self.canvas.create_oval(x-radius, y-radius, x+radius, y+radius,
-                                    fill="#29352e" if value == 1 else "#fffef8",
-                                    outline="#1c2923" if value == 1 else "#c5b78f", width=1.2)
+                                    fill="#25342a" if value == 1 else "#fffdf1",
+                                    outline="#14261a" if value == 1 else "#bbaf8c", width=1.2)
             if self.overview.last_move == (row, col):
                 dot = max(2.5, radius * 0.19)
                 self.canvas.create_oval(x-dot, y-dot, x+dot, y+dot,
-                                        fill="#a8d5ae" if value == 1 else GREEN, outline="")
+                                        fill="#c5dfb4" if value == 1 else "#3c6249", outline="")
 
-    def refresh(self):
-        session = self.client.service.session
-        self.overview = view = game_overview(session)
-        if session is not self._displayed_session:
-            self._displayed_session = session
-            if session is not None:
-                self.kind.set(session.rules.title)
-                self.size.set(str(session.state.board.size))
+    def refresh(self, sync_setup=False):
+        self.snapshot = snapshot = self.client.snapshot
+        self.overview = view = game_overview(snapshot)
+        palette = palette_for(snapshot)
+        if palette != self.palette:
+            self.apply_palette(palette)
+        if snapshot and sync_setup:
+            self.kind.set(snapshot.rules.title)
+            self.size.set(str(snapshot.state.board.size))
         active = self.is_active()
         self.kind.configure(state="disabled" if active else "readonly")
         self.size.configure(state="disabled" if active else "normal")
         self.new_button.configure(state="disabled" if active else "normal")
-        self.save_button.configure(state="normal" if session else "disabled")
-        enabled = {"restart": session is not None,
-                   "undo": session is not None and view.moves > 0 and view.undos > 0,
-                   "pass": active and session.rules.supports_pass, "resign": active}
+        self.save_button.configure(state="normal" if snapshot else "disabled")
+        enabled = {"restart": snapshot is not None, "undo": snapshot is not None and view.moves > 0 and view.undos > 0,
+                   "pass": active and snapshot.rules.supports_pass, "resign": active}
         for command, button in self.buttons.items():
             button.configure(state="normal" if enabled[command] else "disabled")
-        self.board_title.configure(text=view.title if session else "棋盘预览  /  15 × 15")
-        self.phase.configure(text=view.phase)
-        self.headline.configure(text=view.headline)
+        self.board_title.configure(text=view.title if snapshot else "棋盘预览 / 15 × 15")
+        self.headline.configure(text=view.headline if not active else "轮到黑方" if view.actor == Stone.BLACK else "轮到白方")
         self.detail.configure(text=view.detail)
+        metrics = f"第 {view.moves:02d} 手  ·  悔棋 {view.undos}/3"
+        if view.score:
+            metrics += "\n" + view.score
+        elif view.captures:
+            metrics += "\n" + view.captures.replace("     ", "\n")
+        self.metrics.configure(text=metrics)
         self.turn_icon.delete("all")
-        self.turn_icon.create_oval(3, 3, 26, 26, width=1,
-                                  fill="#29352e" if view.actor == Stone.BLACK else "#fffef8",
-                                  outline=GREEN if view.actor is None else "#c5cdbf")
-        self.metric_values[0].configure(text=f"{view.moves:02d}")
-        self.metric_values[1].configure(text=f"{view.undos} / 3")
-        for widget, value in ((self.captures, view.captures), (self.score, view.score)):
-            widget.pack_forget()
-            if value:
-                widget.configure(text=value)
-                widget.pack(fill="x", pady=(12, 0))
-        feedback = ("选好棋类和棋盘后，即可开始。也可以读取已有存档。"
-                    if self.client.feedback.startswith("欢迎。") else self.client.feedback)
-        error = self.client.feedback.startswith("错误：")
-        self.feedback_title.configure(text="操作未完成" if error else "最近操作", fg="#a05a36" if error else GREEN)
-        self.feedback.configure(text=feedback, fg="#a05a36" if error else GREEN)
-        self.help_toggle.configure(text="收起" if self.client.hints else "展开")
+        self.turn_icon.create_oval(2, 7, 29, 34, fill="#1b2a21" if view.actor == Stone.BLACK else "#fffdf1",
+                                  outline=self.palette.accent, width=2)
+        message = self.client.feedback
+        if message.startswith("欢迎"):
+            message = "选好棋类与尺寸，开始一局。右侧日志窗口会同步显示判定过程。"
+        error = message.startswith("错误：")
+        self.feedback_title.configure(text="请检查操作" if error else "执行提示",
+                                      fg=self.palette.error if error else self.palette.accent)
+        self.feedback.configure(text=message[:140] + ("…" if len(message) > 140 else ""),
+                                fg=self.palette.error if error else self.palette.text)
+        self.help_toggle.configure(text="收起提示" if self.client.hints else "展开提示")
         if not self.client.hints:
-            help_text = "提示已收起，点击「展开」恢复。"
+            hint = "操作提示已收起。"
+        elif snapshot and snapshot.rules.supports_pass:
+            hint = "点击交叉点落子；先提净死子，再双方虚着计分。白贴 7.5。"
         else:
-            rule = ("先提净死子，再连续两次虚着计分。\n禁自杀与同形，白方贴 7.5。" if session and session.rules.supports_pass
-                    else "横、竖或斜线连成五子即可获胜。\n每局双方合计可悔棋 3 次。")
-            help_text = "点击交叉点落子，黑白交替。\n" + rule + "\n键盘：play 3 4 → 回车执行"
-        self.help.configure(text=help_text)
+            hint = "黑白交替落子；横、竖、斜线连成五子获胜。"
+        self.hint.configure(text=hint)
         self.canvas.configure(cursor="crosshair" if active else "arrow")
         self.draw()
 
