@@ -1,3 +1,5 @@
+test_cli_and_shared_controller_use_same_contract (test_controller.ControllerTests.test_cli_and_shared_controller_use_same_contract) ... ok
+test_snapshot_is_immutable_and_not_a_live_session (test_controller.ControllerTests.test_snapshot_is_immutable_and_not_a_live_session) ... ok
 test_group_and_liberties (test_games.BoardTests.test_group_and_liberties) ... ok
 test_sizes_and_coordinate_types (test_games.BoardTests.test_sizes_and_coordinate_types) ... ok
 test_bad_commands_and_hint_toggle (test_games.ClientTests.test_bad_commands_and_hint_toggle) ... ok
@@ -27,12 +29,19 @@ test_ended_roundtrip (test_games.StorageTests.test_ended_roundtrip) ... ok
 test_file_errors_and_atomic_save (test_games.StorageTests.test_file_errors_and_atomic_save) ... ok
 test_oversize_and_invalid_utf8 (test_games.StorageTests.test_oversize_and_invalid_utf8) ... ok
 test_roundtrip_restores_history_and_undo_quota (test_games.StorageTests.test_roundtrip_restores_history_and_undo_quota) ... ok
+test_turn_error_undo_and_result_theme_follow_backend (test_gui_theme.TurnThemeTests.test_turn_error_undo_and_result_theme_follow_backend) ... ok
 test_wide_and_tall_windows_center_board_and_keep_clicks_aligned (test_gui_view.BoardLayoutTests.test_wide_and_tall_windows_center_board_and_keep_clicks_aligned) ... ok
 test_capture_undo_and_readback_keep_last_move_consistent (test_gui_view.OverviewTests.test_capture_undo_and_readback_keep_last_move_consistent) ... ok
 test_pass_score_and_undo_return_to_active_player (test_gui_view.OverviewTests.test_pass_score_and_undo_return_to_active_player) ... ok
 test_resign_and_multiple_undos_do_not_leave_stale_marker (test_gui_view.OverviewTests.test_resign_and_multiple_undos_do_not_leave_stale_marker) ... ok
+test_capture_and_rejection_trace_actual_steps_without_mutation (test_tracing.TracingTests.test_capture_and_rejection_trace_actual_steps_without_mutation) ... ok
+test_invalid_typed_coordinate_still_raises_domain_error (test_tracing.TracingTests.test_invalid_typed_coordinate_still_raises_domain_error) ... ok
+test_load_is_validated_in_isolation_and_failed_load_retains_state (test_tracing.TracingTests.test_load_is_validated_in_isolation_and_failed_load_retains_state) ... ok
+test_parse_error_and_local_cancel_do_not_claim_backend_call (test_tracing.TracingTests.test_parse_error_and_local_cancel_do_not_claim_backend_call) ... ok
+test_recorders_are_isolated_bounded_and_clear_preserves_identifiers (test_tracing.TracingTests.test_recorders_are_isolated_bounded_and_clear_preserves_identifiers) ... ok
+test_windows_fit_side_by_side_on_common_recording_screens (test_window_layout.PairedWindowTests.test_windows_fit_side_by_side_on_common_recording_screens) ... ok
 
 ----------------------------------------------------------------------
-Ran 33 tests in 0.038s
+Ran 42 tests in 0.167s
 
 OK

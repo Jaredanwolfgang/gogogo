@@ -24,11 +24,11 @@ def main():
         if label:
             parts.append(f'<text x="{x}" y="{y}" font-family="Helvetica,Arial,sans-serif" font-size="23" fill="#415851">{escape(label)}</text>')
 
-    box(40, 30, 350, "GuiClient", ["+ click / dispatch / draw", "- client: ConsoleClient"])
-    box(560, 30, 380, "ConsoleClient", ["+ execute / run", "- service / view"])
-    box(1100, 30, 350, "ConsoleView", ["+ render(client)", "- components: tuple"])
+    box(40, 30, 350, "GuiClient", ["+ click / dispatch / draw", "- client / snapshot"])
+    box(560, 30, 380, "CommandController", ["+ execute / snapshot", "- service / trace"])
+    box(1100, 30, 350, "ConsoleClient", ["+ run()", "- view: ConsoleView"])
     path("390,94 560,94", "uses", 445, 80)
-    path("940,94 1100,94", composition=True)
+    path("1100,94 940,94", kind="triangle")
     box(40, 280, 400, "JsonGameRepository", ["+ save(session, file)", "+ load(file) / decode(data)"])
     box(560, 280, 380, "GameService", ["+ new / restart", "+ play / save / load"])
     box(1100, 280, 350, "GameFactory", ["+ create(key, size)", "+ register(rule)"])

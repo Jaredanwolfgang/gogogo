@@ -7,20 +7,20 @@
 <line x1="40" x2="390" y1="77" y2="77" stroke="#415851"/>
 <text x="215.0" y="62" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-size="26" font-weight="bold">GuiClient</text>
 <text x="56" y="108" font-family="Menlo,monospace" font-size="20">+ click / dispatch / draw</text>
-<text x="56" y="142" font-family="Menlo,monospace" font-size="20">- client: ConsoleClient</text>
+<text x="56" y="142" font-family="Menlo,monospace" font-size="20">- client / snapshot</text>
 <rect x="560" y="30" width="380" height="128" rx="4" fill="#f4f7f4" stroke="#415851" stroke-width="2"/>
 <line x1="560" x2="940" y1="77" y2="77" stroke="#415851"/>
-<text x="750.0" y="62" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-size="26" font-weight="bold">ConsoleClient</text>
-<text x="576" y="108" font-family="Menlo,monospace" font-size="20">+ execute / run</text>
-<text x="576" y="142" font-family="Menlo,monospace" font-size="20">- service / view</text>
+<text x="750.0" y="62" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-size="26" font-weight="bold">CommandController</text>
+<text x="576" y="108" font-family="Menlo,monospace" font-size="20">+ execute / snapshot</text>
+<text x="576" y="142" font-family="Menlo,monospace" font-size="20">- service / trace</text>
 <rect x="1100" y="30" width="350" height="128" rx="4" fill="#f4f7f4" stroke="#415851" stroke-width="2"/>
 <line x1="1100" x2="1450" y1="77" y2="77" stroke="#415851"/>
-<text x="1275.0" y="62" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-size="26" font-weight="bold">ConsoleView</text>
-<text x="1116" y="108" font-family="Menlo,monospace" font-size="20">+ render(client)</text>
-<text x="1116" y="142" font-family="Menlo,monospace" font-size="20">- components: tuple</text>
+<text x="1275.0" y="62" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-size="26" font-weight="bold">ConsoleClient</text>
+<text x="1116" y="108" font-family="Menlo,monospace" font-size="20">+ run()</text>
+<text x="1116" y="142" font-family="Menlo,monospace" font-size="20">- view: ConsoleView</text>
 <polyline points="390,94 560,94" fill="none" stroke="#415851" stroke-width="2.2" marker-end="url(#arrow)"/>
 <text x="445" y="80" font-family="Helvetica,Arial,sans-serif" font-size="23" fill="#415851">uses</text>
-<polyline points="940,94 1100,94" fill="none" stroke="#415851" stroke-width="2.2" marker-end="url(#arrow)" marker-start="url(#diamond)"/>
+<polyline points="1100,94 940,94" fill="none" stroke="#415851" stroke-width="2.2" marker-end="url(#triangle)"/>
 <rect x="40" y="280" width="400" height="128" rx="4" fill="#f4f7f4" stroke="#415851" stroke-width="2"/>
 <line x1="40" x2="440" y1="327" y2="327" stroke="#415851"/>
 <text x="240.0" y="312" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-size="26" font-weight="bold">JsonGameRepository</text>
