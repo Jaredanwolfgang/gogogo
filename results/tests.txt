@@ -45,14 +45,17 @@ test_ko_and_older_superko_positions_are_excluded (test_legal_moves.LegalMoveTest
 test_no_legal_points_and_current_color_are_distinguished (test_legal_moves.LegalMoveTests) ... ok
 test_queries_update_after_undo_pass_restart_and_load (test_legal_moves.LegalMoveTests) ... ok
 test_query_is_read_only_complete_and_one_based_in_output (test_legal_moves.LegalMoveTests) ... ok
+test_backend_error_filter_and_export_keep_actual_rejection_and_state (test_tracing.TracingTests) ... ok
+test_backend_view_excludes_local_actions_and_parse_errors (test_tracing.TracingTests) ... ok
+test_backend_view_retains_results_when_request_start_is_evicted (test_tracing.TracingTests) ... ok
 test_capture_and_rejection_trace_actual_steps_without_mutation (test_tracing.TracingTests) ... ok
 test_invalid_typed_coordinate_still_raises_domain_error (test_tracing.TracingTests) ... ok
 test_load_is_validated_in_isolation_and_failed_load_retains_state (test_tracing.TracingTests) ... ok
 test_parse_error_and_local_cancel_do_not_claim_backend_call (test_tracing.TracingTests) ... ok
 test_recorders_are_isolated_bounded_and_clear_preserves_identifiers (test_tracing.TracingTests) ... ok
-test_windows_fit_side_by_side_on_common_recording_screens (test_window_layout.PairedWindowTests) ... ok
+test_single_window_fits_screen_and_keeps_board_larger_than_log (test_window_layout.WorkspaceWindowTests) ... ok
 
 ----------------------------------------------------------------------
-Ran 53 tests in 0.386s
+Ran 56 tests in 0.364s
 
 OK
