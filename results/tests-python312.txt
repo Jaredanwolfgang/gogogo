@@ -56,6 +56,6 @@ test_recorders_are_isolated_bounded_and_clear_preserves_identifiers (test_tracin
 test_single_window_fits_screen_and_keeps_board_larger_than_log (test_window_layout.WorkspaceWindowTests.test_single_window_fits_screen_and_keeps_board_larger_than_log) ... ok
 
 ----------------------------------------------------------------------
-Ran 56 tests in 0.301s
+Ran 56 tests in 0.247s
 
 OK
