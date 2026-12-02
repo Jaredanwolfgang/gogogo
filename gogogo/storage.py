@@ -1,6 +1,7 @@
 """JSON 存档仓库：有界读取、严格重放验证、同目录原子替换。"""
 import json
 import os
+import re
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -16,8 +17,7 @@ class JsonGameRepository:
         self.trace = trace
 
     def save(self, session, filename):
-        data = {"version": 1, "game": session.rules.key, "size": session.state.board.size,
-                "events": list(session.events), "position": session.summary()}
+        data = self.encode(session)
         temporary = None
         try:
             path = Path(filename).expanduser()
@@ -67,11 +67,21 @@ class JsonGameRepository:
 
     def decode(self, data):
         fields = {"version", "game", "size", "events", "position"}
-        if type(data) is not dict or set(data) != fields:
-            raise GameError("存档字段不完整或包含未知字段。")
-        if type(data["version"]) is not int or data["version"] != 1:
+        if type(data) is not dict:
+            raise GameError("存档必须是 JSON 对象。")
+        version = data.get("version")
+        if type(version) is not int or version not in (1, 2):
             raise GameError("不支持的存档版本。")
+        if version == 2:
+            fields.add("metadata")
+        if set(data) != fields:
+            raise GameError("存档字段不完整或包含未知字段。")
         session = self.factory.create(data["game"], data["size"])
+        if version == 2:
+            metadata = data["metadata"]
+            self.validate_metadata(metadata)
+            session.game_id = metadata["game_id"]
+            session.players = tuple(dict(p) for p in metadata["players"])
         events = data["events"]
         if type(events) is not list or len(events) > session.event_limit:
             raise GameError("存档行棋记录不合法或过长。")
@@ -92,3 +102,25 @@ class JsonGameRepository:
             raise GameError("局面与历史重放结果不一致，存档可能已损坏。")
         self.trace("STORAGE", "历史重放通过，最终盘面、轮次及悔棋额度完全一致")
         return session
+
+    @staticmethod
+    def encode(session):
+        """可跨文件/网络传输的数据；只含公开身份，不含密码或认证凭据。"""
+        return {"version": 2, "game": session.rules.key, "size": session.state.board.size,
+                "events": list(session.events), "position": session.summary(),
+                "metadata": {"game_id": session.game_id, "players": list(session.players)}}
+
+    @staticmethod
+    def validate_metadata(metadata):
+        if (type(metadata) is not dict or set(metadata) != {"game_id", "players"}
+                or type(metadata["game_id"]) is not str
+                or re.fullmatch(r"[a-f0-9]{32}", metadata["game_id"]) is None
+                or type(metadata["players"]) is not list or len(metadata["players"]) != 2):
+            raise GameError("存档身份信息不合法。")
+        for player in metadata["players"]:
+            if (type(player) is not dict or set(player) != {"kind", "username"}
+                    or player["kind"] not in ("human", "random", "heuristic", "mcts")
+                    or (player["username"] is not None and
+                        (type(player["username"]) is not str or not 1 <= len(player["username"]) <= 24))
+                    or (player["kind"] != "human" and player["username"] is not None)):
+                raise GameError("存档参与者信息不合法。")
