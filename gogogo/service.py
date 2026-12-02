@@ -85,6 +85,8 @@ class GameService:
         return self._action("resign")
 
     def save(self, filename):
+        if self.replay is not None:
+            raise GameError("回放模式只读；原录像文件已保存，请退出回放后保存当前对局。")
         self.trace("STORAGE", f"请求保存至 {filename}")
         self.repository.save(self.require_session(), filename)
         self._sync_records()
@@ -261,7 +263,17 @@ class GameService:
         self._network_update(connection.initial)
 
     def _network_update(self, packet):
+        if (type(packet.get("revision")) is not int or packet["revision"] < 0
+                or type(packet.get("connected")) is not list
+                or any(type(c) is not int or c not in (1, 2) for c in packet["connected"])
+                or len(set(packet["connected"])) != len(packet["connected"])
+                or "game" not in packet):
+            raise GameError("网络状态数据格式无效。")
         if packet["revision"] < self.network_revision:
+            return
+        if (self.session is not None and packet["revision"] == self.network_revision
+                and packet["game"] == self.repository.encode(self.session)
+                and tuple(packet["connected"]) == self.network_connected):
             return
         session = self.repository.decode(packet["game"])
         fresh = self.session is None or self.session.game_id != session.game_id
@@ -275,7 +287,10 @@ class GameService:
         color = self.connection.color
         if self.network_username and session.players[color - 1]["username"] == self.network_username:
             self._record_players = {color: self.network_username}
-        self._sync_records()
+        try:
+            self._sync_records()
+        except GameError as error:
+            self.trace("BACKEND", f"棋局已同步，战绩暂未写入：{error}；保存时重试。", "error")
 
     def _network_command(self, action, *args):
         self.poll_network()

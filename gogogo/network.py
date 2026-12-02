@@ -57,6 +57,7 @@ class LanHost:
         self.peers = {}
         self.lock = threading.RLock()
         self.closed = False
+        self.handlers = threading.BoundedSemaphore(4)
         self.listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         try:
             self.listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -79,7 +80,7 @@ class LanHost:
                 break
             # 未认证连接不占用席位；握手有期限，限制同时等待握手的连接数。
             with self.lock:
-                if len(self.peers) >= 2:
+                if len(self.peers) >= 2 or not self.handlers.acquire(blocking=False):
                     connection.close()
                     continue
             threading.Thread(target=self._serve, args=(connection,), daemon=True).start()
@@ -154,6 +155,7 @@ class LanHost:
                     del self.peers[color]
                     self._publish()
             close_socket(connection)
+            self.handlers.release()
 
     def _assign_players(self):
         self.session.players = tuple({"kind": "human", "username": self.peers.get(Stone(c), {}).get("username")}
@@ -210,6 +212,9 @@ class LanConnection:
             joined = receive(self.stream)
             if joined.get("type") != "joined":
                 raise GameError(joined.get("message", "加入房间失败。"))
+            if (type(joined.get("color")) is not int or joined["color"] not in (1, 2)
+                    or type(joined.get("is_host")) is not bool):
+                raise GameError("服务器返回的席位信息无效。")
             self.color = Stone(joined["color"])
             self.is_host = joined["is_host"]
             self.initial = joined

@@ -65,6 +65,17 @@ class StageTwoServiceTests(unittest.TestCase):
         self.client.perform("账号注册", lambda: self.service.authenticate("register", "black", "小明", "secret-123"))
         self.assertNotIn("secret-123", self.client.trace.text())
         self.assertIn("小明", self.service.players[0].label)
+        self.client.execute("login black 小明 secret-123")
+        self.assertNotIn("secret-123", self.client.trace.text())
+
+    def test_cli_password_prompt_and_identity(self):
+        from gogogo.cli import ConsoleClient
+        commands = iter(("register black 小明", "new reversi 8", "quit"))
+        output = []
+        client = ConsoleClient(self.service)
+        client.run(lambda prompt: next(commands), output.append, lambda prompt: "secret-123")
+        self.assertNotIn("secret-123", "".join(output) + client.trace.text())
+        self.assertIn("小明", "".join(output))
 
     def test_invalid_ai_configuration_preserves_game(self):
         self.service.new("go", 8)

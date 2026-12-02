@@ -121,6 +121,6 @@ class JsonGameRepository:
             if (type(player) is not dict or set(player) != {"kind", "username"}
                     or player["kind"] not in ("human", "random", "heuristic", "mcts")
                     or (player["username"] is not None and
-                        (type(player["username"]) is not str or not 1 <= len(player["username"]) <= 24))
+                        (type(player["username"]) is not str or re.fullmatch(r"[\w.-]{1,24}", player["username"]) is None))
                     or (player["kind"] != "human" and player["username"] is not None)):
                 raise GameError("存档参与者信息不合法。")

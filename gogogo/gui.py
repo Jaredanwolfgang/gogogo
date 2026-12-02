@@ -427,7 +427,7 @@ class GuiClient:
             self.setup.pack_forget()
         elif not active and (snapshot is None or sync_setup):
             self.setup.pack(before=self.status, fill="x", pady=(0, 6))
-        self.save_button.configure(state="normal" if snapshot else "disabled")
+        self.save_button.configure(state="normal" if snapshot and self.client.service.replay is None else "disabled")
         editable = self.client.service.replay is None
         can_play = self.tools.can_play()
         enabled = {"undo": editable and snapshot is not None and view.moves > 0 and view.undos > 0,

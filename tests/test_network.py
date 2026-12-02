@@ -3,6 +3,8 @@ import tempfile
 import time
 from pathlib import Path
 import unittest
+import subprocess
+import sys
 
 from gogogo.accounts import AccountRepository
 from gogogo.model import GameError, Stone
@@ -95,3 +97,25 @@ class NetworkTests(unittest.TestCase):
             time.sleep(0.01)
         with self.assertRaises(GameError):
             LanConnection("127.0.0.1", self.one.lan_host.port, "invalid")
+
+    def test_independent_client_process_submits_and_syncs(self):
+        self.two.leave_room()
+        host = self.one.lan_host
+        deadline = time.monotonic() + 2
+        while len(host.peers) == 2 and time.monotonic() < deadline:
+            time.sleep(0.01)
+        source = (
+            "from gogogo.service import GameService\n"
+            "import sys\n"
+            "s=GameService()\n"
+            "s.join_room('127.0.0.1',int(sys.argv[1]),sys.argv[2])\n"
+            "s.play(2,3)\n"
+            "print(s.session.summary()['move_count'])\n"
+            "s.leave_room()\n"
+        )
+        result = subprocess.run([sys.executable, "-c", source, str(host.port), host.code],
+                                capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "1")
+        self.one.poll_network()
+        self.assertEqual(self.one.session.move_count, 1)
