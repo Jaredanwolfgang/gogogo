@@ -1,0 +1,25 @@
+{
+  "stronger": "mcts",
+  "weaker": "heuristic",
+  "games": 60,
+  "seed": 20261202,
+  "random_opening_plies": 6,
+  "wins": 60,
+  "draws": 0,
+  "losses": 0,
+  "by_color": {
+    "black": [
+      30,
+      0,
+      0
+    ],
+    "white": [
+      30,
+      0,
+      0
+    ]
+  },
+  "win_rate": 1.0,
+  "score_rate": 1.0,
+  "seconds": 543.58
+}

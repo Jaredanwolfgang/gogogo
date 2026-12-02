@@ -1,0 +1,25 @@
+{
+  "stronger": "heuristic",
+  "weaker": "random",
+  "games": 100,
+  "seed": 20261201,
+  "random_opening_plies": 6,
+  "wins": 97,
+  "draws": 0,
+  "losses": 3,
+  "by_color": {
+    "black": [
+      48,
+      0,
+      2
+    ],
+    "white": [
+      49,
+      0,
+      1
+    ]
+  },
+  "win_rate": 0.97,
+  "score_rate": 0.97,
+  "seconds": 0.62
+}

@@ -1,1 +1,5 @@
-Python 3.9.6 / macOS 26.6.2 / arm64
+日期: 2026-12-01
+平台: macOS 26.6.2 / arm64
+Python: 3.9.6 / 3.12.16
+Tk: 9.1（Python 3.12）
+依赖: Python 标准库；报告编译使用 Typst 0.15.0
