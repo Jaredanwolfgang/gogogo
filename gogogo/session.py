@@ -1,6 +1,7 @@
 """对局聚合根：验证生命周期，以不可变快照实现一步悔棋。"""
 from .model import Board, GameError, GameState, Outcome
 from .tracing import ignore_trace
+from uuid import uuid4
 
 
 class GameSession:
@@ -10,9 +11,11 @@ class GameSession:
     def __init__(self, rules, size, trace=ignore_trace):
         self.trace = trace
         self.rules = rules
-        self._history = [GameState(Board.empty(size))]
+        self._history = [GameState(rules.initial_board(size))]
         self._events = []
         self._undos = 0
+        self.game_id = uuid4().hex
+        self.players = ({"kind": "human", "username": None}, {"kind": "human", "username": None})
 
     @property
     def state(self):
@@ -53,10 +56,16 @@ class GameSession:
         captures[previous.turn - 1] += captured
         seen = self.seen | {board.cells}
         outcome = self.rules.outcome(board, previous.turn, row, col, seen, 0, trace=self.trace)
-        self._history.append(GameState(board, previous.turn.opponent, 0, tuple(captures), outcome))
+        turn = self.rules.next_turn(board, previous.turn, seen)
+        self._history.append(GameState(board, turn, 0, tuple(captures), outcome))
         self._events.append({"action": "play", "row": row, "col": col})
         self.trace("BACKEND", f"提交不可变棋局快照；终局={outcome is not None}")
-        return f"{previous.turn.label} 落子 ({row + 1}, {col + 1})；提子 {captured}。"
+        action = "翻转" if self.rules.key == "reversi" else "提子"
+        message = f"{previous.turn.label} 落子 ({row + 1}, {col + 1})；{action} {captured}。"
+        if outcome is None and turn == previous.turn:
+            message += f"{turn.opponent.label}无合法棋步，被迫弃权；仍由{turn.label}落子。"
+            self.trace("RULES", "对方无合法棋步，自动跳过该回合")
+        return message
 
     def legal_moves(self):
         self._check_active()
@@ -69,7 +78,7 @@ class GameSession:
     def pass_turn(self):
         self._check_active()
         if not self.rules.supports_pass:
-            raise GameError("五子棋不允许虚着。")
+            raise GameError(f"{self.rules.title}不允许主动虚着。")
         previous = self.state
         passes = previous.passes + 1
         self.trace("BACKEND", f"围棋允许虚着；连续次数 {previous.passes} → {passes}")

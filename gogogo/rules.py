@@ -10,6 +10,12 @@ class RuleStrategy(ABC):
     title = ""
     supports_pass = False
 
+    def initial_board(self, size):
+        return Board.empty(size)
+
+    def next_turn(self, board, player, seen):
+        return player.opponent
+
     @abstractmethod
     def place(self, board, player, row, col, seen, trace=ignore_trace):
         """返回 (新棋盘, 提子数)，非法操作抛出 GameError。"""
@@ -144,10 +150,78 @@ class GoRules(RuleStrategy):
         return None
 
 
+class ReversiRules(RuleStrategy):
+    """八方向夹子；无棋可下自动跳过，终局按盘上子数判胜。"""
+    key, title = "reversi", "黑白棋"
+    directions = tuple((r, c) for r in (-1, 0, 1) for c in (-1, 0, 1) if r or c)
+
+    def initial_board(self, size):
+        board = Board.empty(size)
+        if size % 2:
+            raise GameError("黑白棋使用偶数边长（8～18），推荐 8×8。")
+        cells = list(board.cells)
+        low, high = size // 2 - 1, size // 2
+        for r, c, color in ((low, low, 2), (high, high, 2),
+                            (low, high, 1), (high, low, 1)):
+            cells[r * size + c] = color
+        return Board(size, tuple(cells))
+
+    def flips(self, board, player, row, col):
+        index = board.index(row, col)
+        if board.cells[index]:
+            return ()
+        flipped = []
+        for dr, dc in self.directions:
+            line = []
+            r, c = row + dr, col + dc
+            while 0 <= r < board.size and 0 <= c < board.size:
+                value = board.cells[r * board.size + c]
+                if value == player.opponent:
+                    line.append(r * board.size + c)
+                else:
+                    if value == player and line:
+                        flipped.extend(line)
+                    break
+                r, c = r + dr, c + dc
+        return tuple(flipped)
+
+    def legal_moves(self, board, player, seen):
+        for index, value in enumerate(board.cells):
+            if not value:
+                row, col = divmod(index, board.size)
+                if self.flips(board, player, row, col):
+                    yield row, col
+
+    def place(self, board, player, row, col, seen, trace=ignore_trace):
+        _, cells = self.prepare(board, player, row, col, trace)
+        flips = self.flips(board, player, row, col)
+        if not flips:
+            raise GameError("黑白棋落子必须夹住并翻转至少一枚对方棋子。")
+        for index in flips:
+            cells[index] = int(player)
+        trace("RULES", f"八方向夹子检查通过，共翻转 {len(flips)} 子")
+        return Board(board.size, tuple(cells)), len(flips)
+
+    def next_turn(self, board, player, seen):
+        if next(self.legal_moves(board, player.opponent, seen), None) is not None:
+            return player.opponent
+        return player
+
+    def outcome(self, board, player, row, col, seen, passes, trace=ignore_trace):
+        if (next(self.legal_moves(board, Stone.BLACK, seen), None) is not None
+                or next(self.legal_moves(board, Stone.WHITE, seen), None) is not None):
+            return None
+        black, white = board.cells.count(1), board.cells.count(2)
+        winner = None if black == white else Stone.BLACK if black > white else Stone.WHITE
+        reason = "棋盘已满" if 0 not in board.cells else "双方均无合法棋步"
+        trace("RULES", f"{reason}；黑 {black} 子，白 {white} 子")
+        return Outcome(winner, reason, (black, white))
+
+
 class GameFactory:
     """注册式简单工厂；每个工厂只创建并复用一份无对局状态的规则策略。"""
     def __init__(self):
-        self._rules = {rule.key: rule for rule in (GomokuRules(), GoRules())}
+        self._rules = {rule.key: rule for rule in (GomokuRules(), GoRules(), ReversiRules())}
 
     def register(self, rule):
         if not isinstance(rule, RuleStrategy) or not rule.key:
@@ -158,7 +232,7 @@ class GameFactory:
         try:
             return self._rules[key]
         except (KeyError, TypeError) as error:
-            raise GameError("未知游戏类型，请使用 gomoku 或 go。") from error
+            raise GameError("未知游戏类型，请使用 gomoku、go 或 reversi。") from error
 
     def create(self, key, size, trace=ignore_trace):
         from .session import GameSession
