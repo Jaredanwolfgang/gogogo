@@ -22,10 +22,10 @@ class SessionSnapshot:
     events: Tuple[Mapping[str, Any], ...]
 
 
-def session_snapshot(session):
+def session_snapshot(session, include_events=True):
     if session is None:
         return None
     rules = session.rules
     return SessionSnapshot(RuleInfo(rules.key, rules.title, rules.supports_pass),
                            session.state, session.move_count, session.undo_remaining,
-                           tuple(MappingProxyType(event) for event in session.events))
+                           tuple(MappingProxyType(event) for event in session.events) if include_events else ())

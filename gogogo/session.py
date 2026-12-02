@@ -51,7 +51,8 @@ class GameSession:
         self._check_active()
         previous = self.state
         board, captured = self.rules.place(previous.board, previous.turn, row, col, self.seen, trace=self.trace)
-        self.trace("BACKEND", f"落子合法；本手提子 {captured}，开始终局判断")
+        action = "翻转" if self.rules.key == "reversi" else "提子"
+        self.trace("BACKEND", f"落子合法；本手{action} {captured}，开始终局判断")
         captures = list(previous.captures)
         captures[previous.turn - 1] += captured
         seen = self.seen | {board.cells}

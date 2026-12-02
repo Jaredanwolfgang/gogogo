@@ -1,6 +1,8 @@
 """只读回放游标：保留每个动作后的快照，包括悔棋、虚着和认负。"""
 from .model import GameError
 from .snapshot import session_snapshot
+from dataclasses import replace
+from types import MappingProxyType
 
 
 class Replay:
@@ -8,7 +10,8 @@ class Replay:
         session = factory.create(source.rules.key, source.state.board.size)
         session.players = source.players
         self.players = source.players
-        self.frames = [session_snapshot(session)]
+        self.frames = [session_snapshot(session, include_events=False)]
+        self.events = tuple(MappingProxyType(event) for event in source.events)
         self.descriptions = ["初始局面"]
         for event in source.events:
             action = event["action"]
@@ -17,13 +20,14 @@ class Replay:
             else:
                 message = {"pass": session.pass_turn, "undo": session.undo,
                            "resign": session.resign}[action]()
-            self.frames.append(session_snapshot(session))
+            self.frames.append(session_snapshot(session, include_events=False))
             self.descriptions.append(message)
         self.index = 0
 
     @property
     def snapshot(self):
-        return self.frames[self.index]
+        # 每帧不复制整个历史；只在展示时构造当前动作前缀，避免平方级内存。
+        return replace(self.frames[self.index], events=self.events[:self.index])
 
     @property
     def length(self):
