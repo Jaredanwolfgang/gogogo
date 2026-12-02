@@ -2,7 +2,7 @@ import argparse
 
 
 def main():
-    parser = argparse.ArgumentParser(description="GOGOGO 五子棋与围棋双人对战")
+    parser = argparse.ArgumentParser(description="GOGOGO 五子棋 / 围棋 / 黑白棋 · AI 与局域网对战")
     parser.add_argument("--gui", action="store_true", help="打开可选 Tkinter 图形界面")
     args = parser.parse_args()
     if args.gui:

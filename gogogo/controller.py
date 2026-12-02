@@ -19,9 +19,13 @@ class CommandController:
 
     def execute(self, line):
         before = self.snapshot
-        self.trace.begin(line)
+        safe_line = line
+        if line.strip().split(" ", 1)[0].lower() in ("login", "register"):
+            safe_line = "账号操作（参数已隐藏，请使用账号对话框或控制台隐藏输入）"
+        self.trace.begin(safe_line)
         backend_called = False
         try:
+            self.service.poll_network()
             tokens = shlex.split(line)
             if not tokens:
                 raise GameError("请输入指令；help 可查看帮助。")
@@ -31,7 +35,7 @@ class CommandController:
                        "restart": 0, "pass": 0, "undo": 0, "resign": 0,
                        "show": 0, "help": 0, "quit": 0, "legal": 0,
                        "player": 2, "logout": 1, "step": 0, "replay": 1,
-                       "seek": 1, "live": 0}
+                       "seek": 1, "live": 0, "host": 4, "join": 4, "leave": 0}
             if name not in arities:
                 raise GameError(f"未知指令：{name}。输入 help 查看帮助。")
             if len(args) != arities[name]:
@@ -43,7 +47,7 @@ class CommandController:
                 row, col = (int(value) - 1 for value in args)
             self.trace("CLIENT", f"语法通过：{name}，参数 {args}")
             if name in ("new", "play", "restart", "pass", "undo", "resign", "save", "load", "legal",
-                        "player", "logout", "step", "replay", "seek", "live"):
+                        "player", "logout", "step", "replay", "seek", "live", "host", "join", "leave"):
                 self.trace("CALL", f"前端 → 后端：{name}")
                 backend_called = True
             else:
@@ -70,6 +74,12 @@ class CommandController:
                 message = self.service.seek_replay(int(args[0]))
             elif name == "live":
                 message = self.service.stop_replay()
+            elif name == "host":
+                message = self.service.host_room(args[0], int(args[1]), args[2], int(args[3]))
+            elif name == "join":
+                message = self.service.join_room(args[0], int(args[1]), args[2], args[3])
+            elif name == "leave":
+                message = self.service.leave_room()
             elif name == "legal":
                 self.legal_points = self.service.legal_moves()
                 snapshot = self.snapshot
@@ -96,6 +106,9 @@ class CommandController:
             self.feedback = message
             self.trace("RESULT" if backend_called else "CLIENT", message, "success")
         except GameError as error:
+            self.feedback = f"错误：{error}"
+            self.trace("RESULT" if backend_called else "CLIENT", str(error), "error")
+        except OSError as error:
             self.feedback = f"错误：{error}"
             self.trace("RESULT" if backend_called else "CLIENT", str(error), "error")
         except ValueError:
@@ -139,7 +152,7 @@ class CommandController:
         try:
             self.feedback = callback()
             self.trace("RESULT", self.feedback, "success")
-        except (GameError, OSError) as error:
+        except (ValueError, OSError) as error:
             self.feedback = f"错误：{error}"
             self.trace("RESULT", str(error), "error")
         finally:
