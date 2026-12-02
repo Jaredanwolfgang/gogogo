@@ -9,9 +9,10 @@ from .gui_view import BoardLayout, game_overview
 from .log_panel import BackendLogPanel
 from .model import Stone
 from .window_layout import workspace_window, split_position
+from .gui_tools import WorkspaceTools
 
 
-KINDS = {"五子棋": "gomoku", "围棋": "go"}
+KINDS = {"五子棋": "gomoku", "围棋": "go", "黑白棋": "reversi"}
 WOOD, GRID = "#e7cb99", "#9c8056"
 
 
@@ -25,7 +26,7 @@ class GuiClient:
         self.palette, self.painted = NEUTRAL, []
         self.style = ttk.Style(root)
         self.style.theme_use("clam")
-        root.title("GOGOGO · 五子棋与围棋")
+        root.title("GOGOGO · 棋类对战平台")
         root.minsize(900, 560)
         self.paint(root, bg="bg")
         root._surface = "bg"
@@ -36,6 +37,7 @@ class GuiClient:
         self.game_panel = self.frame(self.panes)
         self.panes.add(self.game_panel, minsize=520, stretch="always")
         self.build()
+        self.tools = WorkspaceTools(self)
         self.log_panel = BackendLogPanel(self.panes, self.client.trace)
         self.panes.add(self.log_panel, minsize=340, stretch="never")
         rect = workspace_window(root.winfo_screenwidth(), root.winfo_screenheight())
@@ -79,6 +81,10 @@ class GuiClient:
                     background=p.accent, foreground=p.on_accent, borderwidth=0)
         s.map("Front.Primary.TButton", background=[("disabled", p.raised), ("active", p.accent)],
               foreground=[("disabled", p.muted), ("!disabled", p.on_accent)])
+        s.configure("Front.TCheckbutton", font=("Helvetica", 10), background=p.bg,
+                    foreground=p.text, indicatorbackground=p.surface, indicatorforeground=p.accent)
+        s.map("Front.TCheckbutton", background=[("active", p.bg)])
+        s.configure("Front.Horizontal.TScale", background=p.surface, troughcolor=p.raised, borderwidth=0)
         s.configure("Front.TEntry", font=("Helvetica", 11), padding=4, fieldbackground=p.surface,
                     foreground=p.text, insertcolor=p.text, bordercolor=p.border,
                     lightcolor=p.border, darkcolor=p.border)
@@ -102,6 +108,10 @@ class GuiClient:
         self.more_button = ttk.Menubutton(header, text="更多", width=4, style="Front.TMenubutton")
         self.more_button.pack(side="right")
         menu = tk.Menu(self.more_button, tearoff=False)
+        menu.add_command(label="对战设置 / 账号", command=lambda: self.tools.settings())
+        menu.add_command(label="打开棋局回放", command=lambda: self.tools.open_replay())
+        menu.add_command(label="局域网对战", command=lambda: self.tools.network())
+        menu.add_separator()
         menu.add_command(label="聚焦后端日志", command=lambda: self.log_panel.focus_log(), accelerator="Ctrl+Shift+L")
         menu.add_command(label="恢复左右布局", command=self.reset_layout, accelerator="Ctrl+Shift+P")
         menu.add_separator()
@@ -115,19 +125,22 @@ class GuiClient:
         self.save_button.pack(side="right", padx=2)
         self.new_button = ttk.Button(header, text="新对局", width=5, style="Front.TButton", command=self.toggle_setup)
         self.new_button.pack(side="right", padx=2)
+        ttk.Button(header, text="对战设置", width=7, style="Front.TButton", command=lambda: self.tools.settings()).pack(side="right", padx=2)
 
         # 新局设置只在准备阶段展开，开始落子后让出棋盘空间。
         self.setup = self.frame(outer, "surface", padx=10, pady=7)
         self.kind = ttk.Combobox(self.setup, values=tuple(KINDS), width=6, state="readonly", style="Front.TCombobox")
         self.kind.set("五子棋")
         self.kind.pack(side="left")
+        self.kind.bind("<<ComboboxSelected>>", lambda event: self.size.set("8" if self.kind.get() == "黑白棋" else "9" if self.kind.get() == "围棋" else "15"))
         self.size = ttk.Spinbox(self.setup, from_=8, to=19, width=3, style="Front.TSpinbox")
         self.size.set("15")
         self.size.pack(side="left", padx=(8, 4))
         self.label(self.setup, "路", size=10, tone="muted").pack(side="left", padx=(0, 10))
         self.start_button = ttk.Button(self.setup, text="开始对局", width=7, style="Front.Primary.TButton", command=self.new)
         self.start_button.pack(side="left")
-        self.label(self.setup, "黑先白后 · 本地双人", size=10, tone="muted").pack(side="right")
+        ttk.Button(self.setup, text="联机房间", style="Front.TButton", command=lambda: self.tools.network()).pack(side="right")
+        ttk.Button(self.setup, text="棋局回放", style="Front.TButton", command=lambda: self.tools.open_replay()).pack(side="right", padx=5)
 
         self.status = self.frame(outer, pady=3)
         self.status.pack(fill="x")
@@ -218,7 +231,7 @@ class GuiClient:
         self.feedback.configure(text=text)
 
     def toggle_legal(self):
-        if not self.is_active() or not self.snapshot.rules.supports_pass:
+        if not self.is_active():
             return
         if self.legal_visible:
             self.legal_visible = False
@@ -261,7 +274,7 @@ class GuiClient:
         if name == "legal" and self.client.legal_points is not None:
             self.legal_visible = True
         if not self.client.running:
-            self.root.destroy()
+            self.tools.close()
             return
         self.refresh(sync_setup=name in ("new", "load", "restart") and not self.client.feedback.startswith("错误"))
 
@@ -290,13 +303,19 @@ class GuiClient:
             self.refresh()
 
     def is_active(self):
-        return self.snapshot is not None and self.snapshot.state.outcome is None
+        return (self.snapshot is not None and self.snapshot.state.outcome is None
+                and self.client.service.replay is None)
 
     def geometry(self):
         size = self.snapshot.state.board.size if self.snapshot else 15
-        return BoardLayout.fit(size, self.canvas.winfo_width(), self.canvas.winfo_height())
+        return BoardLayout.fit(size, self.canvas.winfo_width(), self.canvas.winfo_height(),
+                               squares=self.snapshot is not None and self.snapshot.rules.key == "reversi")
 
     def click(self, event):
+        if not self.tools.can_play():
+            self.client.notice("回放中、AI 思考中或等待网络对方时不能落子。")
+            self.refresh()
+            return
         if not self.is_active():
             self.client.notice("请选择棋类和尺寸，点击「开始对局」。" if self.snapshot is None else "对局已结束，可以点击「新对局」或悔棋。")
             self.refresh()
@@ -311,7 +330,7 @@ class GuiClient:
 
     def hover(self, event):
         self.canvas.delete("hover")
-        if not self.is_active():
+        if not self.is_active() or not self.tools.can_play():
             return
         layout = self.geometry()
         point = layout.hit(event.x, event.y)
@@ -333,14 +352,27 @@ class GuiClient:
         layout = self.geometry()
         left, top = layout.left, layout.top
         right, bottom = layout.point(layout.size - 1, layout.size - 1)
-        self.canvas.create_rectangle(left-44, top-44, right+44, bottom+44, fill=WOOD, outline="#c5ab7a")
-        for index in range(layout.size):
-            x, y = layout.point(index, index)
-            self.canvas.create_line(left, y, right, y, fill=GRID)
-            self.canvas.create_line(x, top, x, bottom, fill=GRID)
-            self.canvas.create_text(x, top-34, text=index+1, fill="#725d3d", font=("Helvetica", 9))
-            self.canvas.create_text(left-34, y, text=index+1, fill="#725d3d", font=("Helvetica", 9))
-        stars = {9: (2, 4, 6), 13: (3, 6, 9), 15: (3, 7, 11), 19: (3, 9, 15)}.get(layout.size, ())
+        reversi = self.snapshot and self.snapshot.rules.key == "reversi"
+        if reversi:
+            half = layout.step / 2
+            for row in range(layout.size):
+                for col in range(layout.size):
+                    x, y = layout.point(row, col)
+                    self.canvas.create_rectangle(x-half, y-half, x+half, y+half,
+                                                 fill="#3b7561" if (row + col) % 2 else "#346b58", outline="#285746")
+            for index in range(layout.size):
+                x, y = layout.point(index, index)
+                self.canvas.create_text(x, top-half-15, text=index+1, fill=self.palette.muted, font=("Helvetica", 9))
+                self.canvas.create_text(left-half-17, y, text=index+1, fill=self.palette.muted, font=("Helvetica", 9))
+        else:
+            self.canvas.create_rectangle(left-44, top-44, right+44, bottom+44, fill=WOOD, outline="#c5ab7a")
+            for index in range(layout.size):
+                x, y = layout.point(index, index)
+                self.canvas.create_line(left, y, right, y, fill=GRID)
+                self.canvas.create_line(x, top, x, bottom, fill=GRID)
+                self.canvas.create_text(x, top-34, text=index+1, fill="#725d3d", font=("Helvetica", 9))
+                self.canvas.create_text(left-34, y, text=index+1, fill="#725d3d", font=("Helvetica", 9))
+        stars = () if reversi else {9: (2, 4, 6), 13: (3, 6, 9), 15: (3, 7, 11), 19: (3, 9, 15)}.get(layout.size, ())
         for row in stars:
             for col in stars:
                 x, y = layout.point(row, col)
@@ -352,14 +384,14 @@ class GuiClient:
             for row, col in self.client.legal_points:
                 x, y = layout.point(row, col)
                 self.canvas.create_oval(x-marker, y-marker, x+marker, y+marker,
-                                        fill=WOOD, outline="#477156", width=1.4)
+                                        fill="#c5dfb4" if reversi else WOOD, outline="#d7e6c8" if reversi else "#477156", width=1.4)
         radius = min(24, layout.step * 0.43)
         for index, value in enumerate(self.snapshot.state.board.cells):
             if not value:
                 continue
             row, col = divmod(index, layout.size)
             x, y = layout.point(row, col)
-            self.canvas.create_oval(x-radius+1, y-radius+2, x+radius+1, y+radius+2, fill="#bba073", outline="")
+            self.canvas.create_oval(x-radius+1, y-radius+2, x+radius+1, y+radius+2, fill="#254e3d" if reversi else "#bba073", outline="")
             self.canvas.create_oval(x-radius, y-radius, x+radius, y+radius,
                                     fill="#25342a" if value == 1 else "#fffdf1",
                                     outline="#14261a" if value == 1 else "#bbaf8c", width=1.2)
@@ -378,7 +410,9 @@ class GuiClient:
             self.kind.set(snapshot.rules.title)
             self.size.set(str(snapshot.state.board.size))
         active = self.is_active()
-        can_query = active and snapshot.rules.supports_pass
+        can_query = active
+        if snapshot and snapshot.rules.key == "reversi" and sync_setup and active:
+            self.legal_visible = True
         if not can_query:
             self.legal_visible = False
         elif self.legal_visible and self.client.refresh_legal_moves() is None:
@@ -394,11 +428,13 @@ class GuiClient:
         elif not active and (snapshot is None or sync_setup):
             self.setup.pack(before=self.status, fill="x", pady=(0, 6))
         self.save_button.configure(state="normal" if snapshot else "disabled")
-        enabled = {"undo": snapshot is not None and view.moves > 0 and view.undos > 0,
-                   "pass": active and snapshot.rules.supports_pass, "resign": active}
+        editable = self.client.service.replay is None
+        can_play = self.tools.can_play()
+        enabled = {"undo": editable and snapshot is not None and view.moves > 0 and view.undos > 0,
+                   "pass": active and can_play and snapshot.rules.supports_pass, "resign": active and can_play}
         for command, button in self.buttons.items():
             button.configure(state="normal" if enabled[command] else "disabled")
-        self.board_title.configure(text=view.title if snapshot else "五子棋 / 围棋")
+        self.board_title.configure(text=view.title if snapshot else "五子棋 / 围棋 / 黑白棋")
         self.headline.configure(text=view.headline if not active else "轮到黑方" if view.actor == Stone.BLACK else "轮到白方")
         metrics = f"第 {view.moves:02d} 手  ·  悔棋 {view.undos}/3"
         self.metrics.configure(text=metrics)
@@ -421,7 +457,9 @@ class GuiClient:
         self.feedback.configure(fg=self.palette.error if error else self.palette.text)
         self.fit_feedback()
         self.help_toggle.configure(text="收起提示" if self.client.hints else "规则提示")
-        if snapshot and snapshot.rules.supports_pass:
+        if snapshot and snapshot.rules.key == "reversi":
+            hint = "黑棋先行，点击格子落子并翻转夹住的对方棋子；无合法棋步自动跳过，终局子多者胜。"
+        elif snapshot and snapshot.rules.supports_pass:
             hint = "「可落点」显示当前方合法位置；先提净死子再双方虚着。白贴 7.5。"
         else:
             hint = "黑棋先走，双方交替落子；自由五子棋，五子或长连获胜。"
@@ -431,6 +469,7 @@ class GuiClient:
         else:
             self.hint.pack_forget()
         self.canvas.configure(cursor="crosshair" if active else "arrow")
+        self.tools.refresh()
         self.draw()
 
 

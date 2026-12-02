@@ -35,7 +35,8 @@ def game_overview(session):
     detail = "黑方先行，点击棋盘交叉点落子。"
     if active:
         event = active[-1]
-        color = "黑方" if (len(active) - 1) % 2 == 0 else "白方"
+        # 黑白棋存在强制跳过，不能用步数奇偶推断落子方。
+        color = "" if session.rules.key == "reversi" else "黑方" if (len(active) - 1) % 2 == 0 else "白方"
         if event["action"] == "play":
             detail = f"上一手 · {color}  {event['row'] + 1} 行 {event['col'] + 1} 列"
         else:
@@ -49,11 +50,14 @@ def game_overview(session):
         detail = state.outcome.reason
         if state.outcome.score:
             black, white = state.outcome.score
-            score = f"面积得分  黑 {black:g}  /  白 {white:g}\n白方得分已含贴白 7.5"
+            score = (f"棋子数量  黑 {black:g}  /  白 {white:g}" if session.rules.key == "reversi"
+                     else f"面积得分  黑 {black:g}  /  白 {white:g}\n白方得分已含贴白 7.5")
     captures = ""
     if session.rules.supports_pass:
         captures = (f"提子  黑 {state.captures[0]} · 白 {state.captures[1]}"
                     f"     连续虚着 {state.passes}/2")
+    elif session.rules.key == "reversi":
+        captures = f"盘上子数  黑 {state.board.cells.count(1)} · 白 {state.board.cells.count(2)}"
     return GameOverview(
         title=f"{session.rules.title}  /  {state.board.size} × {state.board.size}",
         phase=phase, headline=headline, detail=detail, actor=actor,
@@ -68,12 +72,15 @@ class BoardLayout:
     step: float
     left: float
     top: float
+    squares: bool = False
 
     @classmethod
-    def fit(cls, size, width, height):
+    def fit(cls, size, width, height, squares=False):
         # 边缘须容纳半径 24 的棋子和独立坐标，避免小棋盘大棋子遮住数字。
         span = max(1, min(width, height) - 96)
-        return cls(size, span / (size - 1), (width - span) / 2, (height - span) / 2)
+        step = span / (size if squares else size - 1)
+        offset = step / 2 if squares else 0
+        return cls(size, step, (width - span) / 2 + offset, (height - span) / 2 + offset, squares)
 
     def point(self, row, col):
         return self.left + col * self.step, self.top + row * self.step
@@ -83,6 +90,7 @@ class BoardLayout:
         if not (0 <= row < self.size and 0 <= col < self.size):
             return None
         px, py = self.point(row, col)
-        if abs(x - px) > self.step * 0.45 or abs(y - py) > self.step * 0.45:
+        tolerance = 0.5 if self.squares else 0.45
+        if abs(x - px) > self.step * tolerance or abs(y - py) > self.step * tolerance:
             return None
         return row, col
