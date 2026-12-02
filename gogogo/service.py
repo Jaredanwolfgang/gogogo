@@ -1,5 +1,7 @@
 """客户端共用的应用门面；业务规则与输入输出设备无关。"""
-from .model import GameError
+import queue
+
+from .model import GameError, Stone
 from .rules import GameFactory
 from .storage import JsonGameRepository
 from .tracing import ignore_trace
@@ -8,8 +10,6 @@ from .players import Participant
 from .ai import make_strategy
 from .replay import Replay
 from .snapshot import session_snapshot
-from .model import Stone
-import queue
 
 
 class GameService:
@@ -27,6 +27,7 @@ class GameService:
         self.network_revision = -1
         self.network_connected = ()
         self.network_username = None
+        self.network_feedback = ""
         self.set_trace(trace)
 
     def set_trace(self, trace):
@@ -281,6 +282,7 @@ class GameService:
         self.session.trace = self.trace
         self.network_revision = packet["revision"]
         self.network_connected = tuple(packet["connected"])
+        self.network_feedback = str(packet.get("event_message", "双方局面已同步。"))[:1500]
         if fresh:
             self._record_players = {}
             self._settled = False
@@ -313,6 +315,7 @@ class GameService:
                 break
             if packet["type"] == "disconnected":
                 self.network_connected = ()
+                self.network_feedback = "网络已断开，请离开房间后重新连接。"
                 self.trace("BACKEND", "网络已断开：" + packet["message"], "error")
                 changed = True
             elif packet["revision"] >= self.network_revision:
@@ -320,6 +323,7 @@ class GameService:
                 self._network_update(packet)
                 if before != (self.snapshot, self.network_connected, self.session.players):
                     self.trace("BACKEND", f"接收房主局面，版本 {self.network_revision}，已连接 {len(self.network_connected)}/2")
+                    self.trace("RESULT", self.network_feedback, "success")
                     changed = True
         return changed
 

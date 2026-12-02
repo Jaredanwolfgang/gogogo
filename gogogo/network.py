@@ -48,10 +48,13 @@ def close_socket(connection):
 class LanHost:
     """服务器拥有唯一可修改会话；不接收或传输任何账号密码。"""
     def __init__(self, game="reversi", size=8, host="0.0.0.0", port=0):
+        if type(port) is not int or not 0 <= port <= 65535:
+            raise GameError("房主端口须为 0～65535 的整数（0 表示自动分配）。")
         self.factory = GameFactory()
         self.repository = JsonGameRepository(self.factory)
         self.session = self.factory.create(game, size)
         self.revision = 0
+        self.message = "等待双方进入房间。"
         self.code = secrets.token_hex(4)
         self.host_secret = secrets.token_hex(24)
         self.peers = {}
@@ -87,7 +90,7 @@ class LanHost:
 
     def _state(self):
         return {"game": self.repository.encode(self.session), "revision": self.revision,
-                "connected": sorted(self.peers)}
+                "connected": sorted(self.peers), "event_message": self.message}
 
     def _publish(self):
         packet = {"type": "state", **self._state()}
@@ -186,6 +189,7 @@ class LanHost:
                 raise GameError("尚未轮到你落子。")
             message = getattr(self.session, action)(*args)
         self.revision += 1
+        self.message = message
         return message
 
     def close(self):
@@ -199,6 +203,8 @@ class LanHost:
 class LanConnection:
     """读取线程只收包；主线程取更新后才改变界面及本地镜像。"""
     def __init__(self, address, port, code, color=Stone.BLACK, username=None, host_secret=None):
+        if type(port) is not int or not 1 <= port <= 65535:
+            raise GameError("连接端口须为 1～65535 的整数。")
         self.updates = queue.Queue()
         self.pending = {}
         self.lock = threading.Lock()

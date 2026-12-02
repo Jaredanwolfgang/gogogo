@@ -117,6 +117,7 @@ class WorkspaceTools:
         try:
             if service.poll_network():
                 self.client.legal_points = None
+                self.client.feedback = service.network_feedback
                 self.gui.refresh(sync_setup=True)
             try:
                 token, move, error = self.results.get_nowait()

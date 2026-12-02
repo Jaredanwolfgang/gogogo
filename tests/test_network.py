@@ -8,7 +8,7 @@ import sys
 
 from gogogo.accounts import AccountRepository
 from gogogo.model import GameError, Stone
-from gogogo.network import LanConnection
+from gogogo.network import LanConnection, LanHost
 from gogogo.service import GameService
 
 
@@ -47,6 +47,7 @@ class NetworkTests(unittest.TestCase):
         self.two.play(2, 3)
         self.wait_sync()
         self.assertEqual(self.one.session.summary(), self.two.session.summary())
+        self.assertIn("翻转 1", self.one.network_feedback)
         self.one.undo()
         self.wait_sync()
         self.assertEqual(self.one.session.move_count, 0)
@@ -91,6 +92,11 @@ class NetworkTests(unittest.TestCase):
         self.assertEqual(self.one.session.summary(), self.two.session.summary())
 
     def test_wrong_room_code_rejected(self):
+        for port in (-1, True, 70000):
+            with self.assertRaises(GameError):
+                LanConnection("127.0.0.1", port, "invalid")
+            with self.assertRaises(GameError):
+                LanHost(port=port)
         self.two.leave_room()
         deadline = time.monotonic() + 2
         while len(self.one.lan_host.peers) == 2 and time.monotonic() < deadline:
