@@ -29,7 +29,9 @@ class CommandController:
             name = name.lower()
             arities = {"new": 2, "play": 2, "save": 1, "load": 1, "hints": 1,
                        "restart": 0, "pass": 0, "undo": 0, "resign": 0,
-                       "show": 0, "help": 0, "quit": 0, "legal": 0}
+                       "show": 0, "help": 0, "quit": 0, "legal": 0,
+                       "player": 2, "logout": 1, "step": 0, "replay": 1,
+                       "seek": 1, "live": 0}
             if name not in arities:
                 raise GameError(f"未知指令：{name}。输入 help 查看帮助。")
             if len(args) != arities[name]:
@@ -40,7 +42,8 @@ class CommandController:
             elif name == "play":
                 row, col = (int(value) - 1 for value in args)
             self.trace("CLIENT", f"语法通过：{name}，参数 {args}")
-            if name in ("new", "play", "restart", "pass", "undo", "resign", "save", "load", "legal"):
+            if name in ("new", "play", "restart", "pass", "undo", "resign", "save", "load", "legal",
+                        "player", "logout", "step", "replay", "seek", "live"):
                 self.trace("CALL", f"前端 → 后端：{name}")
                 backend_called = True
             else:
@@ -55,6 +58,18 @@ class CommandController:
                 message = self.service.pass_turn()
             elif name in ("restart", "undo", "resign"):
                 message = getattr(self.service, name)()
+            elif name == "player":
+                message = self.service.configure_player(*args)
+            elif name == "logout":
+                message = self.service.logout(args[0])
+            elif name == "step":
+                message = self.service.ai_step()
+            elif name == "replay":
+                message = self.service.start_replay(args[0])
+            elif name == "seek":
+                message = self.service.seek_replay(int(args[0]))
+            elif name == "live":
+                message = self.service.stop_replay()
             elif name == "legal":
                 self.legal_points = self.service.legal_moves()
                 snapshot = self.snapshot
@@ -115,7 +130,23 @@ class CommandController:
     @property
     def snapshot(self):
         """返回只读快照；展示层不持有可修改的后端会话。"""
-        return session_snapshot(self.service.session)
+        return self.service.snapshot
+
+    def perform(self, label, callback):
+        """结构化入口，账号密码不经过命令文本、命令历史或日志。"""
+        before = self.snapshot
+        self.trace.begin(label)
+        try:
+            self.feedback = callback()
+            self.trace("RESULT", self.feedback, "success")
+        except (GameError, OSError) as error:
+            self.feedback = f"错误：{error}"
+            self.trace("RESULT", str(error), "error")
+        finally:
+            if before != self.snapshot:
+                self.legal_points = None
+            self.trace.end()
+        return self.feedback
 
     def notice(self, message):
         """本地取消等操作只记录客户端事件，不伪造后端调用。"""
