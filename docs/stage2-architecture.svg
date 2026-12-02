@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1050" height="760" viewBox="0 0 1050 760">
+<rect width="1050" height="760" fill="white"/>
+<defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M1,1 L9,5 L1,9" fill="none" stroke="#395e50" stroke-width="1.5"/></marker>
+<marker id="triangle" markerWidth="12" markerHeight="12" refX="11" refY="6" orient="auto"><path d="M1,1 L11,6 L1,11 Z" fill="white" stroke="#395e50" stroke-width="1.5"/></marker>
+<marker id="diamond" markerWidth="13" markerHeight="10" refX="1" refY="5" orient="auto"><path d="M1,5 L6,1 L11,5 L6,9 Z" fill="#395e50"/></marker></defs>
+<rect x="25" y="15" width="300" height="106" rx="5" fill="#f0f6f2" stroke="#395e50" stroke-width="2"/>
+<line x1="25" y1="54" x2="325" y2="54" stroke="#395e50"/>
+<text x="175.0" y="42" text-anchor="middle" font-family="Helvetica,Arial" font-weight="bold" font-size="22">AccountRepository</text>
+<text x="37" y="80" font-family="Menlo,monospace" font-size="17">+ register / login / stats</text>
+<text x="37" y="109" font-family="Menlo,monospace" font-size="17">+ settle(game_id, ...)</text>
+<rect x="375" y="15" width="300" height="106" rx="5" fill="#f0f6f2" stroke="#395e50" stroke-width="2"/>
+<line x1="375" y1="54" x2="675" y2="54" stroke="#395e50"/>
+<text x="525.0" y="42" text-anchor="middle" font-family="Helvetica,Arial" font-weight="bold" font-size="22">GameService</text>
+<text x="387" y="80" font-family="Menlo,monospace" font-size="17">players: Participant[]</text>
+<text x="387" y="109" font-family="Menlo,monospace" font-size="17">replay / connection</text>
+<rect x="725" y="15" width="300" height="106" rx="5" fill="#f0f6f2" stroke="#395e50" stroke-width="2"/>
+<line x1="725" y1="54" x2="1025" y2="54" stroke="#395e50"/>
+<text x="875.0" y="42" text-anchor="middle" font-family="Helvetica,Arial" font-weight="bold" font-size="22">Replay</text>
+<text x="737" y="80" font-family="Menlo,monospace" font-size="17">frames / events / index</text>
+<text x="737" y="109" font-family="Menlo,monospace" font-size="17">+ seek / snapshot</text>
+<polyline points="375,70 325,70" fill="none" stroke="#395e50" stroke-width="2" marker-end="url(#arrow)"/>
+<polyline points="675,70 725,70" fill="none" stroke="#395e50" stroke-width="2" marker-end="url(#arrow)" marker-start="url(#diamond)"/>
+<rect x="25" y="220" width="300" height="106" rx="5" fill="#f0f6f2" stroke="#395e50" stroke-width="2"/>
+<line x1="25" y1="259" x2="325" y2="259" stroke="#395e50"/>
+<text x="175.0" y="247" text-anchor="middle" font-family="Helvetica,Arial" font-weight="bold" font-size="22">LanHost</text>
+<text x="37" y="285" font-family="Menlo,monospace" font-size="17">session: GameSession</text>
+<text x="37" y="314" font-family="Menlo,monospace" font-size="17">+ _execute / _publish</text>
+<rect x="375" y="220" width="300" height="106" rx="5" fill="#f0f6f2" stroke="#395e50" stroke-width="2"/>
+<line x1="375" y1="259" x2="675" y2="259" stroke="#395e50"/>
+<text x="525.0" y="247" text-anchor="middle" font-family="Helvetica,Arial" font-weight="bold" font-size="22">LanConnection</text>
+<text x="387" y="285" font-family="Menlo,monospace" font-size="17">+ call / close</text>
+<text x="387" y="314" font-family="Menlo,monospace" font-size="17">updates: Queue</text>
+<rect x="725" y="220" width="300" height="77" rx="5" fill="#f0f6f2" stroke="#395e50" stroke-width="2"/>
+<line x1="725" y1="259" x2="1025" y2="259" stroke="#395e50"/>
+<text x="875.0" y="247" text-anchor="middle" font-family="Helvetica,Arial" font-weight="bold" font-size="22">MoveStrategy (ABC)</text>
+<text x="737" y="285" font-family="Menlo,monospace" font-size="17">+ choose(session)</text>
+<polyline points="525,121 525,220" fill="none" stroke="#395e50" stroke-width="2" marker-end="url(#arrow)"/>
+<polyline points="375,270 325,270" fill="none" stroke="#395e50" stroke-width="2" marker-end="url(#arrow)"/>
+<polyline points="675,105 700,105 700,270 725,270" fill="none" stroke="#395e50" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="725" y="375" width="300" height="106" rx="5" fill="#f0f6f2" stroke="#395e50" stroke-width="2"/>
+<line x1="725" y1="414" x2="1025" y2="414" stroke="#395e50"/>
+<text x="875.0" y="402" text-anchor="middle" font-family="Helvetica,Arial" font-weight="bold" font-size="22">RandomAI</text>
+<text x="737" y="440" font-family="Menlo,monospace" font-size="17">rng: Random</text>
+<text x="737" y="469" font-family="Menlo,monospace" font-size="17">+ choose(session)</text>
+<polyline points="875,375 875,297" fill="none" stroke="#395e50" stroke-width="2" marker-end="url(#triangle)"/>
+<rect x="375" y="530" width="300" height="106" rx="5" fill="#f0f6f2" stroke="#395e50" stroke-width="2"/>
+<line x1="375" y1="569" x2="675" y2="569" stroke="#395e50"/>
+<text x="525.0" y="557" text-anchor="middle" font-family="Helvetica,Arial" font-weight="bold" font-size="22">HeuristicAI</text>
+<text x="387" y="595" font-family="Menlo,monospace" font-size="17">+ choose(session)</text>
+<text x="387" y="624" font-family="Menlo,monospace" font-size="17">uses ReversiPosition</text>
+<polyline points="675,575 875,575 875,481" fill="none" stroke="#395e50" stroke-width="2" marker-end="url(#triangle)"/>
+<rect x="25" y="530" width="300" height="106" rx="5" fill="#f0f6f2" stroke="#395e50" stroke-width="2"/>
+<line x1="25" y1="569" x2="325" y2="569" stroke="#395e50"/>
+<text x="175.0" y="557" text-anchor="middle" font-family="Helvetica,Arial" font-weight="bold" font-size="22">MctsAI</text>
+<text x="37" y="595" font-family="Menlo,monospace" font-size="17">+ choose / _rollout</text>
+<text x="37" y="624" font-family="Menlo,monospace" font-size="17">+ _minimax / _solve</text>
+<polyline points="325,575 375,575" fill="none" stroke="#395e50" stroke-width="2" marker-end="url(#triangle)"/>
+<text x="25" y="710" font-family="Helvetica" font-size="18">TCP requests / responses connect LanConnection to the authoritative LanHost.</text>
+</svg>

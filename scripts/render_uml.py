@@ -1,58 +1,83 @@
-"""生成报告使用的矢量 UML 类图；无需第三方包。"""
+"""生成核心及第二阶段 UML 矢量类图；只依赖标准库。"""
 from html import escape
 from pathlib import Path
 
 
-def main():
-    parts = ['<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1120" viewBox="0 0 1500 1120">',
-             '<rect width="1500" height="1120" fill="white"/>',
-             '<defs><marker id="arrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path d="M1,1 L10,6 L1,11" fill="none" stroke="#415851" stroke-width="1.5"/></marker>',
-             '<marker id="triangle" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto"><path d="M1,1 L12,7 L1,13 Z" fill="white" stroke="#415851" stroke-width="1.5"/></marker>',
-             '<marker id="diamond" markerWidth="16" markerHeight="12" refX="1" refY="6" orient="auto"><path d="M1,6 L8,1 L15,6 L8,11 Z" fill="#415851"/></marker></defs>']
+class Diagram:
+    def __init__(self, height):
+        self.parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="1050" height="{height}" viewBox="0 0 1050 {height}">',
+                      f'<rect width="1050" height="{height}" fill="white"/>',
+                      '<defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M1,1 L9,5 L1,9" fill="none" stroke="#395e50" stroke-width="1.5"/></marker>',
+                      '<marker id="triangle" markerWidth="12" markerHeight="12" refX="11" refY="6" orient="auto"><path d="M1,1 L11,6 L1,11 Z" fill="white" stroke="#395e50" stroke-width="1.5"/></marker>',
+                      '<marker id="diamond" markerWidth="13" markerHeight="10" refX="1" refY="5" orient="auto"><path d="M1,5 L6,1 L11,5 L6,9 Z" fill="#395e50"/></marker></defs>']
 
-    def box(x, y, w, name, lines):
-        h = 60 + 34 * len(lines)
-        parts.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="4" fill="#f4f7f4" stroke="#415851" stroke-width="2"/>')
-        parts.append(f'<line x1="{x}" x2="{x+w}" y1="{y+47}" y2="{y+47}" stroke="#415851"/>')
-        parts.append(f'<text x="{x+w/2}" y="{y+32}" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-size="26" font-weight="bold">{escape(name)}</text>')
+    def box(self, x, y, name, lines, width=300):
+        height = 48 + 29 * len(lines)
+        self.parts.append(f'<rect x="{x}" y="{y}" width="{width}" height="{height}" rx="5" fill="#f0f6f2" stroke="#395e50" stroke-width="2"/>')
+        self.parts.append(f'<line x1="{x}" y1="{y+39}" x2="{x+width}" y2="{y+39}" stroke="#395e50"/>')
+        self.parts.append(f'<text x="{x+width/2}" y="{y+27}" text-anchor="middle" font-family="Helvetica,Arial" font-weight="bold" font-size="22">{escape(name)}</text>')
         for index, line in enumerate(lines):
-            parts.append(f'<text x="{x+16}" y="{y+78+34*index}" font-family="Menlo,monospace" font-size="20">{escape(line)}</text>')
+            self.parts.append(f'<text x="{x+12}" y="{y+65+29*index}" font-family="Menlo,monospace" font-size="17">{escape(line)}</text>')
 
-    def path(points, label="", x=0, y=0, kind="arrow", composition=False):
-        start = ' marker-start="url(#diamond)"' if composition else ""
-        parts.append(f'<polyline points="{points}" fill="none" stroke="#415851" stroke-width="2.2" marker-end="url(#{kind})"{start}/>')
-        if label:
-            parts.append(f'<text x="{x}" y="{y}" font-family="Helvetica,Arial,sans-serif" font-size="23" fill="#415851">{escape(label)}</text>')
+    def arrow(self, points, kind="arrow", composition=False):
+        start = ' marker-start="url(#diamond)"' if composition else ''
+        self.parts.append(f'<polyline points="{points}" fill="none" stroke="#395e50" stroke-width="2" marker-end="url(#{kind})"{start}/>')
 
-    box(40, 30, 350, "GuiClient", ["+ click / dispatch / draw", "- client / snapshot"])
-    box(560, 30, 380, "CommandController", ["+ execute / snapshot", "- service / trace"])
-    box(1100, 30, 350, "ConsoleClient", ["+ run()", "- view: ConsoleView"])
-    path("390,94 560,94", "uses", 445, 80)
-    path("1100,94 940,94", kind="triangle")
-    box(40, 280, 400, "JsonGameRepository", ["+ save(session, file)", "+ load(file) / decode(data)"])
-    box(560, 280, 380, "GameService", ["+ new / restart", "+ play / save / load"])
-    box(1100, 280, 350, "GameFactory", ["+ create(key, size)", "+ register(rule)"])
-    path("750,158 750,280")
-    path("560,344 440,344", "uses", 478, 329)
-    path("940,344 1100,344", "creates", 966, 329)
-    box(560, 530, 380, "GameSession", ["- history / events / undos", "+ play / pass_turn", "+ resign / undo"])
-    box(40, 530, 400, "GameState", ["board / turn / passes", "captures / outcome", "immutable memento"])
-    box(1100, 530, 350, "RuleStrategy (abstract)", ["+ place(...)", "+ outcome(...)", "supports_pass"])
-    path("750,408 750,530", "owns 0..1", 769, 480)
-    path("560,610 440,610", "1..*", 478, 590, composition=True)
-    path("940,610 1100,610", "delegates", 959, 590)
-    path("1275,408 1275,530", "reuses", 1294, 480)
-    box(40, 820, 400, "Board", ["size / cells: tuple", "+ index / group", "+ neighbors / empty"])
-    path("240,692 240,820", "1", 260, 764, composition=True)
-    box(620, 880, 330, "GomokuRules", ["+ place / outcome"])
-    box(1100, 880, 350, "GoRules", ["+ place / outcome", "+ score / has_legal_move"])
-    path("785,880 785,790 1220,790 1220,692", kind="triangle")
-    path("1275,880 1275,692", kind="triangle")
-    parts.append('<text x="40" y="1080" font-family="Helvetica,Arial,sans-serif" font-size="24">Legend: open triangle = inheritance; filled diamond = composition; arrow = association.</text>')
-    parts.append('</svg>')
-    target = Path(__file__).resolve().parents[1] / "docs/architecture.svg"
-    target.write_text("\n".join(parts), encoding="utf-8")
+    def save(self, name):
+        self.parts.append('</svg>')
+        (Path(__file__).resolve().parents[1] / 'docs' / name).write_text('\n'.join(self.parts))
 
 
-if __name__ == "__main__":
+def main():
+    core = Diagram(820)
+    core.box(25, 15, 'GuiClient', ['+ dispatch / refresh', '- client / tools'])
+    core.box(375, 15, 'CommandController', ['+ execute / perform', '+ snapshot'])
+    core.box(725, 15, 'ConsoleClient', ['+ run()', '- view: ConsoleView'])
+    core.arrow('325,70 375,70')
+    core.arrow('725,70 675,70', 'triangle')
+    core.box(25, 205, 'JsonGameRepository', ['+ encode / decode', '+ save / load'])
+    core.box(375, 205, 'GameService', ['+ new / play / ai_step', '+ start_replay / host_room'])
+    core.box(725, 205, 'GameFactory', ['+ create / register', '- rules: RuleStrategy[]'])
+    core.arrow('525,121 525,205')
+    core.arrow('375,260 325,260')
+    core.arrow('675,260 725,260')
+    core.box(25, 400, 'GameState', ['board: Board (immutable)', 'turn / passes / outcome'])
+    core.box(375, 400, 'GameSession', ['- history / events', '+ play / undo / resign'])
+    core.box(725, 400, 'RuleStrategy (ABC)', ['+ initial_board / next_turn', '+ place / outcome'])
+    core.arrow('525,311 525,400', composition=True)
+    core.arrow('375,455 325,455', composition=True)
+    core.arrow('675,455 725,455')
+    core.arrow('875,311 875,400')
+    core.box(25, 635, 'GomokuRules', ['+ place / outcome'])
+    core.box(375, 635, 'GoRules', ['+ place / score / outcome'])
+    core.box(725, 635, 'ReversiRules', ['+ flips / next_turn'])
+    core.arrow('175,635 175,565 815,565 815,506', 'triangle')
+    core.arrow('525,635 525,590 855,590 855,506', 'triangle')
+    core.arrow('900,635 900,506', 'triangle')
+    core.parts.append('<text x="25" y="790" font-family="Helvetica" font-size="18">Open triangle: inheritance   Filled diamond: composition   Arrow: association</text>')
+    core.save('architecture.svg')
+
+    extra = Diagram(760)
+    extra.box(25, 15, 'AccountRepository', ['+ register / login / stats', '+ settle(game_id, ...)'])
+    extra.box(375, 15, 'GameService', ['players: Participant[]', 'replay / connection'])
+    extra.box(725, 15, 'Replay', ['frames / events / index', '+ seek / snapshot'])
+    extra.arrow('375,70 325,70')
+    extra.arrow('675,70 725,70', composition=True)
+    extra.box(25, 220, 'LanHost', ['session: GameSession', '+ _execute / _publish'])
+    extra.box(375, 220, 'LanConnection', ['+ call / close', 'updates: Queue'])
+    extra.box(725, 220, 'MoveStrategy (ABC)', ['+ choose(session)'])
+    extra.arrow('525,121 525,220')
+    extra.arrow('375,270 325,270')
+    extra.arrow('675,105 700,105 700,270 725,270')
+    extra.box(725, 375, 'RandomAI', ['rng: Random', '+ choose(session)'])
+    extra.arrow('875,375 875,297', 'triangle')
+    extra.box(375, 530, 'HeuristicAI', ['+ choose(session)', 'uses ReversiPosition'])
+    extra.arrow('675,575 875,575 875,481', 'triangle')
+    extra.box(25, 530, 'MctsAI', ['+ choose / _rollout', '+ _minimax / _solve'])
+    extra.arrow('325,575 375,575', 'triangle')
+    extra.parts.append('<text x="25" y="710" font-family="Helvetica" font-size="18">TCP requests / responses connect LanConnection to the authoritative LanHost.</text>')
+    extra.save('stage2-architecture.svg')
+
+
+if __name__ == '__main__':
     main()
