@@ -9,6 +9,7 @@ from .ai import make_strategy
 from .replay import Replay
 from .snapshot import session_snapshot
 from .model import Stone
+import queue
 
 
 class GameService:
@@ -21,6 +22,11 @@ class GameService:
         self.replay = None
         self._record_players = {}
         self._settled = False
+        self.connection = None
+        self.lan_host = None
+        self.network_revision = -1
+        self.network_connected = ()
+        self.network_username = None
         self.set_trace(trace)
 
     def set_trace(self, trace):
@@ -37,6 +43,8 @@ class GameService:
         return self.session
 
     def new(self, game, size):
+        if self.connection is not None:
+            return self._network_command("new", game, size)
         self.trace("BACKEND", f"创建请求：类型 {game}，边长 {size}；先验证参数并创建新会话")
         # 允许随时开新局；创建成功后才替换，参数错误不能丢掉旧对局。
         session = self.factory.create(game, size, trace=self.trace)
@@ -51,6 +59,8 @@ class GameService:
         return f"已开始{session.rules.title}，棋盘 {size}×{size}，黑方先行。"
 
     def restart(self):
+        if self.connection is not None:
+            return self._network_command("restart")
         old = self.require_session()
         return self.new(old.rules.key, old.state.board.size)
 
@@ -81,6 +91,8 @@ class GameService:
         return f"已保存到 {filename}。"
 
     def load(self, filename):
+        if self.connection is not None:
+            raise GameError("请先离开联机房间再读取本地存档。")
         self.trace("STORAGE", f"请求读取 {filename}；校验成功前保留当前局面")
         session = self.repository.load(filename)
         session.trace = self.trace
@@ -126,6 +138,8 @@ class GameService:
     def _action(self, method, *args):
         if self.replay is not None:
             raise GameError("回放模式只读；请先退出回放。")
+        if self.connection is not None:
+            return self._network_command(method, *args)
         message = getattr(self.require_session(), method)(*args)
         try:
             self._sync_records()
@@ -146,7 +160,7 @@ class GameService:
 
     @property
     def ai_pending(self):
-        return (self.replay is None and self.session is not None and self.session.state.outcome is None
+        return (self.connection is None and self.replay is None and self.session is not None and self.session.state.outcome is None
                 and self.session.players[self.session.state.turn - 1]["kind"] != "human")
 
     def ai_job(self):
@@ -170,6 +184,8 @@ class GameService:
         return self.apply_ai(token, strategy.choose(session))
 
     def start_replay(self, filename):
+        if self.connection is not None:
+            raise GameError("请先离开联机房间再观看回放。")
         source = self.repository.load(filename)
         replay = Replay(source, self.factory)
         self.replay = replay
@@ -204,3 +220,101 @@ class GameService:
                     label += " · 战绩暂不可读"
             labels.append(label)
         return tuple(labels)
+
+    def host_room(self, game, size, color="black", port=8765):
+        from .network import LanHost, LanConnection
+        if self.connection is not None:
+            raise GameError("请先离开当前房间。")
+        side = self.color(color)
+        username = self.players[side - 1].username
+        host = LanHost(game, size, port=port)
+        try:
+            connection = LanConnection("127.0.0.1", host.port, host.code, side, username, host.host_secret)
+            self._attach_network(connection, username)
+        except Exception:
+            host.close()
+            raise
+        self.lan_host = host
+        return f"房间已创建：端口 {host.port}，房间码 {host.code}；你执{side.label}，等待对方加入。"
+
+    def join_room(self, address, port, code, account_side="white"):
+        from .network import LanConnection
+        if self.connection is not None:
+            raise GameError("请先离开当前房间。")
+        username = self.players[self.color(account_side) - 1].username
+        connection = LanConnection(address, port, code, username=username)
+        self._attach_network(connection, username)
+        return f"已加入房间，你执{connection.color.label}。双方状态由房主统一裁决。"
+
+    def _attach_network(self, connection, username):
+        try:
+            self.repository.decode(connection.initial["game"])
+        except Exception:
+            connection.close()
+            raise
+        self.connection = connection
+        self.network_username = username
+        self.network_revision = -1
+        self.replay = None
+        self._record_players = {}
+        self._settled = False
+        self._network_update(connection.initial)
+
+    def _network_update(self, packet):
+        if packet["revision"] < self.network_revision:
+            return
+        session = self.repository.decode(packet["game"])
+        fresh = self.session is None or self.session.game_id != session.game_id
+        self.session = session
+        self.session.trace = self.trace
+        self.network_revision = packet["revision"]
+        self.network_connected = tuple(packet["connected"])
+        if fresh:
+            self._record_players = {}
+            self._settled = False
+        color = self.connection.color
+        if self.network_username and session.players[color - 1]["username"] == self.network_username:
+            self._record_players = {color: self.network_username}
+        self._sync_records()
+
+    def _network_command(self, action, *args):
+        self.poll_network()
+        response = self.connection.call(action, args, self.network_revision)
+        if "game" in response:
+            self._network_update(response)
+        if not response["ok"]:
+            raise GameError(response["message"])
+        self.trace("BACKEND", f"房主确认版本 {self.network_revision}；双方接收同一局面")
+        return response["message"]
+
+    def poll_network(self):
+        if self.connection is None:
+            return False
+        changed = False
+        while True:
+            try:
+                packet = self.connection.updates.get_nowait()
+            except queue.Empty:
+                break
+            if packet["type"] == "disconnected":
+                self.network_connected = ()
+                self.trace("BACKEND", "网络已断开：" + packet["message"], "error")
+                changed = True
+            elif packet["revision"] >= self.network_revision:
+                before = (self.snapshot, self.network_connected, self.session.players)
+                self._network_update(packet)
+                if before != (self.snapshot, self.network_connected, self.session.players):
+                    self.trace("BACKEND", f"接收房主局面，版本 {self.network_revision}，已连接 {len(self.network_connected)}/2")
+                    changed = True
+        return changed
+
+    def leave_room(self):
+        if self.connection is not None:
+            self.connection.close()
+        if self.lan_host is not None:
+            self.lan_host.close()
+        self.connection, self.lan_host = None, None
+        self.network_connected = ()
+        self._record_players = {}
+        self._settled = False
+        return "已离开房间；保留棋盘供保存，继续操作不计战绩。"
